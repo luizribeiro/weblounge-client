@@ -3,6 +3,7 @@ import type { BufferId } from "./BufferId";
 import type { BufferKind } from "./BufferKind";
 import type { BufferSyncState } from "./BufferSyncState";
 import type { ChannelStatus } from "./ChannelStatus";
+import type { ConversationNotify } from "./ConversationNotify";
 import type { DirectIdentityState } from "./DirectIdentityState";
 import type { MessageProjection } from "./MessageProjection";
 import type { NetworkId } from "./NetworkId";
@@ -80,6 +81,11 @@ unread: number,
  * Unread messages mentioning the current nick.
  */
 mentions: number,
+/**
+ * How the conversation notifies, once the network's rules are known; never for the server
+ * buffer.
+ */
+notify?: ConversationNotify,
 /**
  * Effective read marker as Unix milliseconds, when it is known.
  */

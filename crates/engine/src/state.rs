@@ -17,6 +17,7 @@ use crate::{
     direct_peer::DirectPeer,
     fetched_parents::{FetchedParent, FetchedParents},
     name_key::NameKey,
+    notify::{ConversationNotify, EffectiveRules},
     peer_pin::{PeerPin, PinCheck, PinMismatch},
     pushed_messages::{PushedMessage, PushedMessageKind},
     reactions::{ReactionAction, ReactionActor, ReactionIndex, ReactionUpdate, ReactionVersion},
@@ -632,6 +633,7 @@ pub(crate) struct NetworkModel {
     join_requests: HashSet<String>,
     tls: bool,
     launch_watches: HashMap<papo::Nick, papo::Watch>,
+    notify: Option<EffectiveRules>,
 }
 
 impl NetworkModel {
@@ -704,6 +706,7 @@ impl NetworkModel {
             join_requests: HashSet::new(),
             tls: false,
             launch_watches: HashMap::new(),
+            notify: None,
         }
     }
 
@@ -1173,6 +1176,7 @@ impl NetworkModel {
                 BufferKind::Server => None,
             };
             buffer.key.clone_from(&key);
+            buffer.projection.notify = notify_projection(self.notify.as_ref(), key.as_ref());
             if let Some(NameKey::Direct(nick)) = &key {
                 let direct_key = DirectKey::from_nick(nick);
                 buffer.projection.draft_key =
@@ -1209,6 +1213,7 @@ impl NetworkModel {
             &buffer.projection.title,
             self.casemapping,
         );
+        buffer.projection.notify = notify_projection(self.notify.as_ref(), Some(&key));
         buffer.key = Some(key.clone());
         self.names.insert(key, id);
         self.sort_buffer_order();
@@ -2873,6 +2878,25 @@ impl NetworkModel {
         Some(EngineToUi::BufferUpdated {
             buffer: self.buffers.get(&buffer_id)?.projection.clone(),
         })
+    }
+
+    /// Projects each conversation's rule and returns the shown buffers whose rule changed.
+    #[allow(dead_code, reason = "the runtime sets the rules in a later commit")]
+    pub(crate) fn set_notify_rules(&mut self, rules: EffectiveRules) -> Vec<EngineToUi> {
+        let mut changed = HashSet::new();
+        for (id, buffer) in &mut self.buffers {
+            let notify = notify_projection(Some(&rules), buffer.key.as_ref());
+            if buffer.projection.notify != notify {
+                buffer.projection.notify = notify;
+                changed.insert(*id);
+            }
+        }
+        self.notify = Some(rules);
+        self.buffer_order
+            .iter()
+            .filter(|id| changed.contains(id))
+            .filter_map(|id| self.buffer_updated(*id))
+            .collect()
     }
 
     #[cfg(test)]
@@ -4572,6 +4596,7 @@ impl NetworkModel {
             member_count: (kind == BufferKind::Channel).then_some(0),
             unread: 0,
             mentions: 0,
+            notify: notify_projection(self.notify.as_ref(), Some(&key)),
             read_at_ms: seed_mark_ms,
             last_message: None,
             last_activity_ms: None,
@@ -4650,6 +4675,7 @@ impl NetworkModel {
         buffer.projection.title = key.title();
         buffer.projection.nick_color_index =
             Some(nick_color_index(self.casemapping, &buffer.projection.title));
+        buffer.projection.notify = notify_projection(self.notify.as_ref(), Some(&key));
         buffer.key = Some(key);
     }
 
@@ -5720,6 +5746,13 @@ fn contains_nick_token(text: &str, nick: &str, casemapping: papo::Casemapping) -
     nick_tokens(text).any(|token| casemapping.fold(token) == nick)
 }
 
+fn notify_projection(
+    rules: Option<&EffectiveRules>,
+    key: Option<&NameKey>,
+) -> Option<ConversationNotify> {
+    Some(rules?.conversation(key?))
+}
+
 pub(crate) fn is_own_nick(state: &papo::State, nick: &str) -> bool {
     state.nick() == nick
 }
@@ -5864,6 +5897,7 @@ fn server_buffer(
             member_count: None,
             unread: 0,
             mentions: 0,
+            notify: None,
             read_at_ms: None,
             last_message: None,
             last_activity_ms: None,
@@ -6035,6 +6069,59 @@ mod tests {
         model.sync_channels(&client.snapshot());
         model.take_timeline_changes(false);
         (client, events, wire, model)
+    }
+
+    fn notify_updates(events: &[EngineToUi]) -> Vec<(String, Option<crate::ConversationNotify>)> {
+        events
+            .iter()
+            .filter_map(|event| match event {
+                EngineToUi::BufferUpdated { buffer } => Some((buffer.title.clone(), buffer.notify)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_rules_change_reprojects_only_the_conversations_it_changes() {
+        use crate::notify::{EffectiveRules, NotifyLevel};
+        use weblounge_notify_rules::{Level, decode};
+
+        let (client, _events, _wire, mut model) = joined_room().await;
+        let snapshot = client.snapshot();
+        let alice = snapshot.name_rules().expect("name rules").nick("alice");
+        model.open_direct(alice, super::DirectAvailability::Pending, &snapshot);
+        let notify = |effective, muted| {
+            Some(crate::ConversationNotify {
+                effective,
+                set: None,
+                muted,
+            })
+        };
+
+        let first = model.set_notify_rules(EffectiveRules::new(decode("1 q=#room"), Level::Every));
+        let second =
+            model.set_notify_rules(EffectiveRules::new(decode("1 q=#room,alice"), Level::Every));
+
+        assert_eq!(
+            notify_updates(&first),
+            [
+                ("#room".to_owned(), notify(NotifyLevel::Every, true)),
+                ("alice".to_owned(), notify(NotifyLevel::Every, false)),
+            ]
+        );
+        assert_eq!(
+            notify_updates(&second),
+            [("alice".to_owned(), notify(NotifyLevel::Every, true))]
+        );
+        let bob = snapshot.name_rules().expect("name rules").nick("bob");
+        let (bob, _) = model.open_direct(bob, super::DirectAvailability::Pending, &snapshot);
+        for (buffer, expected) in [
+            (bob, notify(NotifyLevel::Every, false)),
+            (model.server_buffer_id(), None),
+        ] {
+            let update = model.buffer_updated(buffer).expect("buffer exists");
+            assert_eq!(notify_updates(&[update])[0].1, expected);
+        }
     }
 
     async fn next_kick(events: &mut papo::Events) -> papo::event::Kicked {

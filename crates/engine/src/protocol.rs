@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use ts_rs::TS;
 
 use crate::commands::{CommandSpec, CommandUsage};
+use crate::notify::ConversationNotify;
 use crate::settings::{SettingChange, Settings};
 
 macro_rules! engine_message_keys {
@@ -605,6 +606,11 @@ pub struct BufferProjection {
     /// Unread messages mentioning the current nick.
     #[ts(type = "number")]
     pub mentions: u64,
+    /// How the conversation notifies, once the network's rules are known; never for the server
+    /// buffer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub notify: Option<ConversationNotify>,
     /// Effective read marker as Unix milliseconds, when it is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
