@@ -66,14 +66,14 @@ fn load(
         source @ Source::Server { .. } => {
             let (state, outbound) = (Arc::clone(state), outbound.clone());
             spawn_task(async move {
-                match server_key::read(&client).await {
-                    Ok(Some(value)) if server_key::is_public(&value) => {
+                match retrying(&client, || server_key::read(&client)).await {
+                    Some(Some(value)) if server_key::is_public(&value) => {
                         leave_public_key(&state, &outbound, instance);
                     }
-                    Ok(value) => {
+                    Some(value) => {
                         install(&state, &outbound, instance, source, server_key::text(value));
                     }
-                    Err(_) => {}
+                    None => {}
                 }
             });
         }

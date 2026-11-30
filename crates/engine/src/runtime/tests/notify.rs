@@ -477,3 +477,34 @@ async fn leaving_a_channel_ends_its_exception_and_a_dm_keeps_its_own() {
 
     assert!(write.ends_with(" METADATA * SET weblounge.org/notify :1 q=bender"));
 }
+
+#[tokio::test]
+async fn a_failed_first_read_is_retried_after_a_backoff() {
+    let mut session = Session::new();
+    session.connect(NOTIFY_TOKEN).await;
+    let subscribe = session.sent("METADATA * SUB weblounge.org/notify").await;
+    session
+        .answer(&subscribe, "770 weblounge weblounge.org/notify")
+        .await;
+    let get = session.sent("GET weblounge.org/notify").await;
+
+    tokio::time::pause();
+    session
+        .answer(
+            &get,
+            "FAIL METADATA INTERNAL_ERROR weblounge :Try again later",
+        )
+        .await;
+    let subscribe = session.sent("METADATA * SUB weblounge.org/notify").await;
+    session
+        .answer(&subscribe, "770 weblounge weblounge.org/notify")
+        .await;
+    let get = session.sent("GET weblounge.org/notify").await;
+    session.answer(&get, &format!("{KEY_REPLY} :1 l=n")).await;
+    let rules = session.rules().await;
+
+    assert_eq!(
+        (rules.source, rules.level),
+        (NotifySource::Server, Some(NotifyLevel::Nothing))
+    );
+}
