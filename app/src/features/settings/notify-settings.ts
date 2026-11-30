@@ -32,6 +32,8 @@ export interface NotifySettings {
 
 export interface NotifyExceptionRow {
   readonly networkId: NetworkId;
+  /** The network's name, only when exceptions from several networks share the list. */
+  readonly network: string | undefined;
   readonly exception: NotifyException;
 }
 
@@ -99,8 +101,13 @@ export function exceptionName(exception: NotifyException): string {
 export function exceptionRows(
   networks: readonly NetworkNotify[],
 ): readonly NotifyExceptionRow[] {
-  return networks.flatMap(({ networkId, rules }) =>
-    rules.exceptions.map((exception) => ({ networkId, exception })),
+  const named = networks.length > 1;
+  return networks.flatMap(({ networkId, label, rules }) =>
+    rules.exceptions.map((exception) => ({
+      networkId,
+      network: named ? label : undefined,
+      exception,
+    })),
   );
 }
 

@@ -68,15 +68,21 @@ describe("notify settings", () => {
       }),
       networkNotify({
         networkId: 2,
+        label: "Libera",
         rules: notifyRules({ exceptions: [mutedRandom] }),
       }),
     ]);
 
     expect(rows).toEqual([
-      { networkId: 1, exception: opsOnMentions },
-      { networkId: 1, exception: mutedBender },
-      { networkId: 2, exception: mutedRandom },
+      { networkId: 1, network: "weblounge.org", exception: opsOnMentions },
+      { networkId: 1, network: "weblounge.org", exception: mutedBender },
+      { networkId: 2, network: "Libera", exception: mutedRandom },
     ]);
+    expect(
+      exceptionRows([
+        networkNotify({ rules: notifyRules({ exceptions: [mutedBender] }) }),
+      ]),
+    ).toEqual([{ networkId: 1, network: undefined, exception: mutedBender }]);
   });
 
   it("says where the rules live only when every network agrees", () => {

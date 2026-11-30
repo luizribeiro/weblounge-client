@@ -10,3 +10,87 @@
   letter-spacing: 0;
   text-transform: none;
 }
+
+.exceptions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+.exception {
+  align-items: center;
+  border-bottom: 1px dashed var(--wl-color-border);
+  display: flex;
+  font-size: 13px;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 0;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.network,
+.value {
+  color: var(--wl-color-muted);
+}
+
+.network {
+  margin-inline-start: 6px;
+}
+
+.reset {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--wl-color-border);
+  border-radius: var(--wl-radius-control);
+  color: var(--wl-color-muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
+@media (hover: hover) {
+  .reset:hover {
+    background: var(--wl-color-chip);
+    color: var(--wl-color-fg);
+  }
+}
+
+.reset:focus-visible {
+  outline: 2px solid var(--wl-color-focus-ring);
+  outline-offset: 2px;
+}
+
+[data-settings-layout="phone"] .exceptions {
+  border-top: 1px solid var(--wl-color-border);
+  margin-inline: calc(-1 * var(--wl-settings-gutter));
+}
+
+[data-settings-layout="phone"] .exception {
+  background: var(--wl-color-panel-alt);
+  border-bottom-style: solid;
+  font-size: 15px;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 var(--wl-settings-gutter);
+}
+
+[data-settings-layout="phone"] .value {
+  font-size: 14px;
+}
+
+[data-settings-layout="phone"] .reset {
+  border: 0;
+  color: var(--wl-color-accent);
+  font-size: 15px;
+  margin-inline-end: -10px;
+  min-height: 44px;
+  padding: 0 10px;
+}
