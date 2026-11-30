@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ConversationNotify } from "../../engine/generated/ConversationNotify";
-import { chatSwipeActions } from "./chat-actions";
+import { chatSheetActions, chatSwipeActions } from "./chat-actions";
 
 const following: ConversationNotify = {
   effective: "every",
@@ -42,5 +42,34 @@ describe("phone chat-row swipe actions", () => {
 
   it("leaves Mute out until the network's rules load", () => {
     expect(chatSwipeActions({ kind: "channel" })).toEqual(["read", "leave"]);
+  });
+});
+
+describe("phone chat-row long-press sheet", () => {
+  it("lists Notifications before Leave on a channel", () => {
+    expect(chatSheetActions({ kind: "channel", notify: following })).toEqual([
+      "read",
+      "mute",
+      "notifications",
+      "leave",
+    ]);
+    expect(chatSheetActions({ kind: "channel", notify: muted })).toEqual([
+      "read",
+      "unmute",
+      "notifications",
+      "leave",
+    ]);
+  });
+
+  it("gives a direct message only Mute", () => {
+    expect(chatSheetActions({ kind: "direct", notify: muted })).toEqual([
+      "read",
+      "unmute",
+      "close",
+    ]);
+  });
+
+  it("leaves the notify items out until the network's rules load", () => {
+    expect(chatSheetActions({ kind: "channel" })).toEqual(["read", "leave"]);
   });
 });

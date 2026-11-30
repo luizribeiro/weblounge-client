@@ -30,13 +30,41 @@
   width: 100%;
 }
 
+.group button {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  text-align: start;
+}
+
 .group button:first-child {
   border-top: 0;
 }
 
-.group .danger {
+.group button[data-tone="danger"] {
   color: var(--wl-color-error);
   font-weight: 650;
+}
+
+.icon {
+  fill: none;
+  flex: none;
+  height: 20px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  width: 20px;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+}
+
+.value {
+  color: var(--wl-color-muted);
+  font-size: 14px;
 }
 
 .cancel {

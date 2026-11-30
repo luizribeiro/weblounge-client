@@ -346,8 +346,7 @@ export function MobileShell(props: MobileShellProps) {
     if (detailsBufferId() === removal.bufferId) setDetailsBufferId(undefined);
     if (leaveConfirmation()?.bufferId === removal.bufferId)
       setLeaveConfirmation(undefined);
-    const active = stack().active;
-    if (active.kind === "chat" && active.bufferId === removal.bufferId) {
+    if (showsBuffer(stack().active, removal.bufferId)) {
       setDrawerBufferId(undefined);
       replaceWithRoot();
     }
@@ -826,6 +825,10 @@ export function MobileShell(props: MobileShellProps) {
           )}
           onDismiss={dismissChatActions}
           onMarkRead={() => markRead(actionSheetBuffer() as BufferProjection)}
+          onOpenNotifications={(sheetBuffer) =>
+            openNotifications({ kind: "buffer", bufferId: sheetBuffer.id })
+          }
+          onToggleMute={toggleMute}
           onRequestClose={() =>
             requestClose(actionSheetBuffer() as BufferProjection)
           }
@@ -927,6 +930,16 @@ export function MobileShell(props: MobileShellProps) {
         />
       )}
     </main>
+  );
+}
+
+/** A chat, or a Notifications page opened for its buffer, can't outlive the buffer. */
+function showsBuffer(screen: MobileScreenState, bufferId: number): boolean {
+  if (screen.kind === "chat") return screen.bufferId === bufferId;
+  return (
+    screen.kind === "notify" &&
+    screen.target.kind === "buffer" &&
+    screen.target.bufferId === bufferId
   );
 }
 

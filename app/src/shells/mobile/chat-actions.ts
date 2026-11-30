@@ -19,6 +19,18 @@ export function chatSwipeActions(
   ];
 }
 
+/** What a phone chat row's long-press sheet lists, in order. */
+export type ChatSheetAction = ChatSwipeAction | "notifications";
+
+/** The swipe's actions, with a channel's Notifications page before Leave; a DM has only Mute. */
+export function chatSheetActions(
+  buffer: ChatConversation,
+): readonly ChatSheetAction[] {
+  const actions = chatSwipeActions(buffer);
+  if (buffer.kind !== "channel" || buffer.notify === undefined) return actions;
+  return [...actions.slice(0, -1), "notifications", ...actions.slice(-1)];
+}
+
 /** Mute waits for the network's rules: until they load there is nothing to change. */
 function muteAction(buffer: ChatConversation): readonly ("mute" | "unmute")[] {
   if (buffer.notify === undefined) return [];
