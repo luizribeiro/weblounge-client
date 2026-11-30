@@ -1,4 +1,4 @@
-export const mobileRowActionWidth = 74;
+export const mobileRowActionWidth = 66;
 export const mobileRowAxisThreshold = 10;
 /** A slow drag this far opens the row, however many actions it reveals. */
 export const mobileRowRevealDistance = 60;

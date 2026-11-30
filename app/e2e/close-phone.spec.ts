@@ -57,7 +57,7 @@ test.describe("phone conversation closing against local Ergo", () => {
       "data-swipe-state",
       "revealed",
     );
-    await expectOffset(directWrapper(), -148);
+    await expectRevealed(directWrapper());
     await captureThemes(page, shell, "actions-revealed", browserName);
 
     await directRow().click();
@@ -222,7 +222,7 @@ test.describe("phone conversation closing against local Ergo", () => {
     await dragThrough(directWrapper, fullRowFastSwipe);
     await expect(directWrapper).toHaveAttribute("data-swipe-state", "dragging");
     await captureThemes(page, shell, "full-swipe-dragging", browserName);
-    await expectOffset(directWrapper, -148);
+    await expectRevealed(directWrapper);
     await lift(directWrapper, fullRowFastSwipe);
     await expectOpenedAfterFullSwipe(directWrapper, "Close");
     await captureThemes(page, shell, "full-swipe-released", browserName);
@@ -374,7 +374,7 @@ const verticalScrollSamples = samples(12, 60, 200);
 
 const fullRowFastSwipe = samples(330, 4, 80);
 
-const rowSwipeBack = samples(-148, 2, 200);
+const rowSwipeBack = samples(-220, 2, 200);
 
 const gestureStartTimeStamp = 10_000;
 
@@ -473,7 +473,7 @@ async function receiveDirect(
 async function revealActions(wrapper: Locator): Promise<void> {
   await touchGesture(wrapper, samples(80, 4, 200));
   await expect(wrapper).toHaveAttribute("data-swipe-state", "revealed");
-  await expectOffset(wrapper, -148);
+  await expectRevealed(wrapper);
 }
 
 async function expectOpenedAfterFullSwipe(
@@ -481,7 +481,7 @@ async function expectOpenedAfterFullSwipe(
   action: "Close" | "Leave",
 ): Promise<void> {
   await expect(wrapper).toHaveAttribute("data-swipe-state", "revealed");
-  await expectOffset(wrapper, -148);
+  await expectRevealed(wrapper);
   await expect(wrapper.getByRole("button", { name: action })).toBeVisible();
 }
 
@@ -551,6 +551,14 @@ async function expectOffset(wrapper: Locator, expected: number): Promise<void> {
         ),
     )
     .toBe(expected);
+}
+
+/** Open means slid by exactly the width of the actions the row reveals. */
+async function expectRevealed(wrapper: Locator): Promise<void> {
+  const actions = await wrapper
+    .locator("[data-mobile-row-actions]")
+    .evaluate((element) => element.getBoundingClientRect().width);
+  await expectOffset(wrapper, -actions);
 }
 
 async function openChannel(
