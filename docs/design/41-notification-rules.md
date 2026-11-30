@@ -227,7 +227,8 @@ trusts server storage only with this token, which therefore also promises privac
     storage unavailable) and means the change was undone. A change of one's own past the budget is
     refused on the request; `Full` is the state after a coalesced write no longer fits because
     another device grew the key meanwhile. Each `BufferProjection` gains
-    `notify: { effective: Level, set: Option<Level>, muted: bool }`.
+    `notify: { effective: Level, set: Option<Level>, network: Level, muted: bool }`; `network`
+    is the network's level, so a menu's Default can name it without the UI resolving rules.
   - Read model (`crates/engine/src/read_model.rs:365-475`): `muted: bool` becomes the conversation's
     rule. `mentions(c)` = unread mention stubs whose outcome isn't `Silent`; the app badge (N5) =
     unread stubs whose outcome isn't `Silent`, summed; `BadgeKind` gains `Quiet` for a muted row,
@@ -285,6 +286,34 @@ trusts server storage only with this token, which therefore also promises privac
   and `/notify <level> [conversation]` act on the conversation typed in or an open one named; one
   that isn't open answers "Open that conversation first", an unknown level lists the four. They
   use `ChangeNotify`, so they work offline while the rules live on the device.
+
+### Desktop controls settled in step 9
+
+- **One path.** Mute, Unmute and a channel's level, from the row menu, the header bell or the
+  palette, are registry actions (`notify.mute`, `notify.unmute`, the hidden `notify.set-level`)
+  that submit `/mute`, `/unmute` or `/notify <level>` to the conversation they aim at, so
+  refusals (full, newer format, offline) show as the composer notice, like Leave's.
+- **Row look.** Muted: the panel's muted colour, never bold, a crossed-out bell after the name
+  and the quiet count in `panel-border`/`panel-muted`; a notifying mention keeps the mention
+  badge (N4). A channel whose own level is Mentions only shows `@`; one whose own level is Every
+  message or Nothing shows no mark (the mockup draws neither). The row's accessible name adds
+  "muted" or "mentions only" unless its badge already says "muted".
+- **Row menu.** Mark as read, "Mute #name" (or "Unmute #name") with its bell icon, then the
+  "Notify me about" group (`role="group"` named by its label, choices `menuitemradio` with
+  `aria-checked`; Default carries the network's level as a quieter detail), then Leave. A DM's
+  menu has Mute or Unmute before Close and no group. An open menu follows its conversation's
+  projection, so it never shows a level the engine has replaced.
+- **Bell.** Before the member toggle, for channels and DMs once their rules load; never for a
+  server buffer. Muted or Nothing draws the crossed-out bell, Mentions only `@`, Every message
+  the bell; a DM, which has no level, shows the bell unless its network is on Nothing. Its
+  tooltip and name read "Notifications: Muted | Every message | Mentions only | Nothing". It
+  opens the same menu component, ending at its end edge: the "Notify me about" group, then Mute
+  or Unmute; a DM's has only Mute or Unmute. The menu's name, "Notifications for #name", carries
+  the conversation; the mockup's "#name notifies you about" label would be uppercased by the
+  section font, which misreads a case-sensitive IRC name. The phone shell's header gets its bell
+  in step 10.
+- **Palette.** "Mute conversation" or "Unmute conversation" acts on the open conversation, and
+  "Notification settings" opens Settings on Notifications.
 
 ### Stacking
 
