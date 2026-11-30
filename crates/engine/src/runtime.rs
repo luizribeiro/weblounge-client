@@ -449,6 +449,13 @@ impl Runtime {
             EngineRequest::SetUpdateReady { ready } => self.set_update_ready(envelope.id, ready),
             EngineRequest::LoadSettings => self.load_settings(envelope.id),
             EngineRequest::ChangeSetting { change } => self.change_setting(envelope.id, change),
+            EngineRequest::ChangeNotify { network_id, change } => notify::change(
+                &self.state,
+                &self.outbound,
+                envelope.id,
+                network_id,
+                &change,
+            ),
             EngineRequest::LoadNotificationPromptDismissal => {
                 self.load_notification_prompt_dismissal(envelope.id)
             }

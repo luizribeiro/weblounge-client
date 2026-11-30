@@ -4,6 +4,7 @@ import type { HistoryDirection } from "./HistoryDirection";
 import type { LocalSendId } from "./LocalSendId";
 import type { MessageId } from "./MessageId";
 import type { NetworkId } from "./NetworkId";
+import type { NotifyChange } from "./NotifyChange";
 import type { PushDeviceCredentials } from "./PushDeviceCredentials";
 import type { PushRoute } from "./PushRoute";
 import type { SaslCredentials } from "./SaslCredentials";
@@ -121,7 +122,15 @@ ready: boolean, } | { "type": "load_settings" } | { "type": "change_setting",
 /**
  * The setting and its new value.
  */
-change: SettingChange, } | { "type": "load_notification_prompt_dismissal" } | { "type": "dismiss_notification_prompt" } | { "type": "load_push_device",
+change: SettingChange, } | { "type": "change_notify",
+/**
+ * The network whose rules change.
+ */
+network_id: NetworkId,
+/**
+ * The change.
+ */
+change: NotifyChange, } | { "type": "load_notification_prompt_dismissal" } | { "type": "dismiss_notification_prompt" } | { "type": "load_push_device",
 /**
  * Relay origin used as the durable namespace.
  */

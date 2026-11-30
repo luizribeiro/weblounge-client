@@ -1,11 +1,13 @@
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc;
+use weblounge_notify_rules::{FoldedName, KeyWrite, Refusal};
 
-use super::{RunningNetwork, RuntimeState, lock, send_events, spawn_task};
+use super::{RunningNetwork, RuntimeState, lock, rejected_command, send_events, spawn_task};
 use crate::{
-    EngineToUi,
-    notify::{self, NetworkRules, Source},
+    EngineMessageKey, EngineToUi, NetworkId,
+    name_key::NameKey,
+    notify::{self, Edit, NetworkRules, NotifyChange, NotifyConversation, Source},
 };
 
 /// What a papo event means for the network's rules.
@@ -91,6 +93,138 @@ pub(super) fn publish(running: &mut RunningNetwork) -> Vec<EngineToUi> {
         rules: rules.view(|name| snapshot.isupport().is_channel(name)),
     });
     events
+}
+
+pub(super) fn change(
+    state: &Arc<Mutex<RuntimeState>>,
+    outbound: &mpsc::UnboundedSender<EngineToUi>,
+    command_id: String,
+    network_id: NetworkId,
+    change: &NotifyChange,
+) -> Vec<EngineToUi> {
+    let mut guard = lock(state);
+    let Some(running) = guard
+        .network
+        .as_mut()
+        .filter(|running| running.model.id() == network_id)
+    else {
+        return rejected_command(command_id, EngineMessageKey::NetworkNotFound);
+    };
+    let edit = match edit_for(running, change) {
+        Ok(edit) => edit,
+        Err(message_key) => return rejected_command(command_id, message_key),
+    };
+    let Some(rules) = running.notify.as_mut() else {
+        return rejected_command(command_id, EngineMessageKey::Offline);
+    };
+    if let Err(refusal) = rules.sync.edit(edit) {
+        return rejected_command(command_id, refusal_key(refusal));
+    }
+    let write = rules.sync.start_write().map(|write| (rules.source, write));
+    let mut events = publish(running);
+    let instance = running.instance;
+    drop(guard);
+    if let Some((source, write)) = write {
+        spawn_writes(state, outbound, instance, source, write);
+    }
+    events.push(EngineToUi::CommandResult { id: command_id });
+    events
+}
+
+fn edit_for(running: &RunningNetwork, change: &NotifyChange) -> Result<Edit, EngineMessageKey> {
+    let conversation = |buffer_id| {
+        running
+            .model
+            .name_key(buffer_id)
+            .ok_or(EngineMessageKey::NotifyConversationRequired)
+    };
+    Ok(match change {
+        NotifyChange::NetworkLevel { level } => Edit::NetworkLevel((*level).into()),
+        NotifyChange::ConversationLevel { buffer_id, level } => match conversation(*buffer_id)? {
+            NameKey::Channel(channel) => {
+                Edit::ChannelLevel(folded(channel.key())?, level.map(Into::into))
+            }
+            NameKey::Direct(_) => return Err(EngineMessageKey::NotifyDirectLevel),
+        },
+        NotifyChange::Mute { buffer_id, muted } => match conversation(*buffer_id)? {
+            NameKey::Channel(channel) => Edit::ChannelMute(folded(channel.key())?, *muted),
+            NameKey::Direct(nick) => Edit::DirectMute(folded(nick.key())?, *muted),
+        },
+        NotifyChange::Reset { conversation } => match conversation {
+            NotifyConversation::Channel { name } | NotifyConversation::Direct { nick: name } => {
+                Edit::Reset(folded(name)?)
+            }
+        },
+    })
+}
+
+fn folded(name: &str) -> Result<FoldedName, EngineMessageKey> {
+    FoldedName::new(name).map_err(|_| EngineMessageKey::NotifyConversationRequired)
+}
+
+const fn refusal_key(refusal: Refusal) -> EngineMessageKey {
+    match refusal {
+        Refusal::Budget => EngineMessageKey::NotifyRulesFull,
+        Refusal::NewerFormat => EngineMessageKey::NotifyRulesNewerFormat,
+    }
+}
+
+/// Stores one write after another until no edit waits. Only one runs per network: the rules
+/// hand out the next write only once the last one settled.
+fn spawn_writes(
+    state: &Arc<Mutex<RuntimeState>>,
+    outbound: &mpsc::UnboundedSender<EngineToUi>,
+    instance: u64,
+    source: Source,
+    first: KeyWrite,
+) {
+    let (state, outbound) = (Arc::clone(state), outbound.clone());
+    spawn_task(async move {
+        let mut next = Some(first);
+        while let Some(write) = next {
+            let Some((label, storage)) = with_network(&state, instance, |running, storage| {
+                (running.model.label().to_owned(), storage)
+            }) else {
+                return;
+            };
+            let stored = notify::device::store(storage.as_ref(), &label, &write)
+                .await
+                .map(|()| stored_value(write))
+                .map_err(|_| EngineMessageKey::StorageUnavailable);
+            next = settle(&state, &outbound, instance, source, stored);
+        }
+    });
+}
+
+fn stored_value(write: KeyWrite) -> String {
+    match write {
+        KeyWrite::Set(value) => value,
+        KeyWrite::Delete => String::new(),
+    }
+}
+
+/// Applies a write's outcome to the rules it was made for, and returns the next write.
+fn settle(
+    state: &Arc<Mutex<RuntimeState>>,
+    outbound: &mpsc::UnboundedSender<EngineToUi>,
+    instance: u64,
+    source: Source,
+    stored: Result<String, EngineMessageKey>,
+) -> Option<KeyWrite> {
+    let mut guard = lock(state);
+    let running = running_mut(&mut guard, instance)?;
+    let rules = running
+        .notify
+        .as_mut()
+        .filter(|rules| rules.source == source)?;
+    let next = match stored {
+        Ok(value) => rules.sync.write_stored(value),
+        Err(reason) => rules.sync.write_failed(reason),
+    };
+    let events = publish(running);
+    drop(guard);
+    send_events(outbound, events);
+    next
 }
 
 fn running_mut(state: &mut RuntimeState, instance: u64) -> Option<&mut RunningNetwork> {

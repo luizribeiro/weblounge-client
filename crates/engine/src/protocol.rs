@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use ts_rs::TS;
 
 use crate::commands::{CommandSpec, CommandUsage};
-use crate::notify::{ConversationNotify, NotifyRules};
+use crate::notify::{ConversationNotify, NotifyChange, NotifyRules};
 use crate::settings::{SettingChange, Settings};
 
 macro_rules! engine_message_keys {
@@ -1089,6 +1089,13 @@ pub enum EngineRequest {
     ChangeSetting {
         /// The setting and its new value.
         change: SettingChange,
+    },
+    /// Change a network's notification rules; the change shows at once and is stored after.
+    ChangeNotify {
+        /// The network whose rules change.
+        network_id: NetworkId,
+        /// The change.
+        change: NotifyChange,
     },
     /// Read whether this device dismissed the notification permission prompt.
     LoadNotificationPromptDismissal,

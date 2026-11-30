@@ -2884,6 +2884,11 @@ impl NetworkModel {
         })
     }
 
+    /// The conversation a channel or direct-message buffer holds.
+    pub(crate) fn name_key(&self, buffer_id: BufferId) -> Option<&NameKey> {
+        self.buffers.get(&buffer_id)?.key.as_ref()
+    }
+
     /// Projects each conversation's rule and returns the shown buffers whose rule changed.
     pub(crate) fn set_notify_rules(&mut self, rules: EffectiveRules) -> Vec<EngineToUi> {
         let mut changed = HashSet::new();
