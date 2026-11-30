@@ -360,3 +360,36 @@ async fn with_the_token_rules_live_in_the_server_key_and_follow_other_sessions()
     assert!(elsewhere.exceptions.is_empty());
     assert_eq!(session.device_rules().await, "");
 }
+
+#[tokio::test]
+async fn a_rate_limited_write_stays_shown_and_is_retried_after_a_backoff() {
+    let mut session = Session::new();
+    session.connect_with_server_rules("1 l=a").await;
+    session.rules().await;
+    let ops = session.join("#ops").await;
+    session.change(NotifyChange::Mute {
+        buffer_id: ops,
+        muted: true,
+    });
+    let throttled = session.sent("METADATA * SET").await;
+
+    tokio::time::pause();
+    session
+        .answer(
+            &throttled,
+            "FAIL METADATA RATE_LIMITED weblounge weblounge.org/notify 12 :Please wait",
+        )
+        .await;
+    let waiting = session
+        .rules_until(|rules| rules.save == NotifySaveState::Saving)
+        .await;
+    let retried = session.sent("METADATA * SET").await;
+    session
+        .answer(&retried, &format!("{KEY_REPLY} :1 l=a q=#ops"))
+        .await;
+    let saved = session.rules_saved().await;
+
+    assert_eq!(waiting.exceptions.len(), 1);
+    assert!(retried.ends_with(" METADATA * SET weblounge.org/notify :1 l=a q=#ops"));
+    assert_eq!(saved.exceptions, waiting.exceptions);
+}

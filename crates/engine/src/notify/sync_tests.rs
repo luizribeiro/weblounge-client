@@ -125,3 +125,22 @@ fn a_refused_write_is_undone_and_the_edits_after_it_still_leave() {
         }
     );
 }
+
+#[test]
+fn a_throttled_write_stays_shown_and_retries_with_later_edits_after_a_growing_delay() {
+    let mut sync = RulesSync::new(String::new());
+    sync.edit(mute("#random")).expect("fits");
+    assert_eq!(sync.start_write(), Some(set("1 q=#random")));
+
+    let first_delay = sync.write_rate_limited();
+    sync.edit(mute("#ops")).expect("fits");
+
+    assert_eq!(sync.rules(), decode("1 q=#ops,#random"));
+    assert_eq!(sync.save_state(), NotifySaveState::Saving);
+    assert_eq!(sync.start_write(), None);
+    assert_eq!(sync.retry(), Some(set("1 q=#ops,#random")));
+    assert!(sync.write_rate_limited() > first_delay);
+    assert_eq!(sync.retry(), Some(set("1 q=#ops,#random")));
+    assert_eq!(sync.write_stored("1 q=#ops,#random".into()), None);
+    assert_eq!(sync.save_state(), NotifySaveState::Saved);
+}

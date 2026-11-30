@@ -1,7 +1,13 @@
+use std::time::Duration;
+
 use weblounge_notify_rules::{KeyWrite, Refusal, Rules, decode, encode};
 
 use super::{Edit, NotifySaveState};
-use crate::EngineMessageKey;
+use crate::{EngineMessageKey, backoff};
+
+const RATE_LIMIT_FIRST_RETRY: Duration = Duration::from_secs(15);
+/// Ergo's own-metadata throttle refills over two minutes.
+const RATE_LIMIT_MAX_RETRY: Duration = Duration::from_secs(120);
 
 /// A network's stored rules value and the edits shown on top of it before they are stored.
 ///
@@ -12,11 +18,13 @@ pub(crate) struct RulesSync {
     writing: Writing,
     waiting: Vec<Edit>,
     last: Outcome,
+    rate_limits: u32,
 }
 
 enum Writing {
     Idle,
     Sent(Vec<Edit>),
+    BackingOff,
 }
 
 #[derive(Clone, Copy)]
@@ -34,6 +42,7 @@ impl RulesSync {
             writing: Writing::Idle,
             waiting: Vec::new(),
             last: Outcome::Saved,
+            rate_limits: 0,
         }
     }
 
@@ -50,7 +59,7 @@ impl RulesSync {
         if self.newer_format() {
             return NotifySaveState::NewerFormat;
         }
-        if matches!(self.writing, Writing::Sent(_)) || !self.waiting.is_empty() {
+        if !matches!(self.writing, Writing::Idle) || !self.waiting.is_empty() {
             return NotifySaveState::Saving;
         }
         match self.last {
@@ -106,6 +115,29 @@ impl RulesSync {
         self.stored = value;
         self.writing = Writing::Idle;
         self.last = Outcome::Saved;
+        self.rate_limits = 0;
+        self.start_write()
+    }
+
+    /// The server throttled the write: its edits stay shown and wait, with any made meanwhile,
+    /// for a retry after the returned delay.
+    pub(crate) fn write_rate_limited(&mut self) -> Duration {
+        if let Writing::Sent(edits) = std::mem::replace(&mut self.writing, Writing::BackingOff) {
+            self.waiting.splice(0..0, edits);
+        }
+        self.rate_limits = self.rate_limits.saturating_add(1);
+        backoff::exponential(
+            RATE_LIMIT_FIRST_RETRY,
+            RATE_LIMIT_MAX_RETRY,
+            self.rate_limits,
+        )
+    }
+
+    /// The delay after a throttled write is over: the retry, with whatever waits by then.
+    pub(crate) fn retry(&mut self) -> Option<KeyWrite> {
+        if matches!(self.writing, Writing::BackingOff) {
+            self.writing = Writing::Idle;
+        }
         self.start_write()
     }
 
@@ -119,7 +151,7 @@ impl RulesSync {
     fn sent(&self) -> &[Edit] {
         match &self.writing {
             Writing::Sent(edits) => edits,
-            Writing::Idle => &[],
+            Writing::Idle | Writing::BackingOff => &[],
         }
     }
 

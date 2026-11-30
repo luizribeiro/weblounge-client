@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use tokio::sync::mpsc;
 use weblounge_notify_rules::{FoldedName, KeyWrite, Refusal};
@@ -224,8 +227,8 @@ fn spawn_writes(
 ) {
     let (state, outbound) = (Arc::clone(state), outbound.clone());
     spawn_task(async move {
-        let mut next = Some(first);
-        while let Some(write) = next {
+        let mut write = first;
+        loop {
             let Some((client, label, storage)) =
                 with_network(&state, instance, |running, storage| {
                     let label = running.model.label().to_owned();
@@ -234,64 +237,95 @@ fn spawn_writes(
             else {
                 return;
             };
-            let stored = match source {
+            let written = match source {
                 Source::Server { .. } => store_on_server(&client, &write).await,
                 Source::Device => store_on_device(storage.as_ref(), &label, write).await,
             };
-            next = settle(&state, &outbound, instance, source, stored);
+            write = match settle(&state, &outbound, instance, source, written) {
+                Some(Step::Write(next)) => next,
+                Some(Step::RetryAfter(wait)) => {
+                    super::delay(wait).await;
+                    match retry(&state, instance, source) {
+                        Some(next) => next,
+                        None => return,
+                    }
+                }
+                None => return,
+            };
         }
     });
 }
 
-async fn store_on_server(
-    client: &papo::Client,
-    write: &KeyWrite,
-) -> Result<String, EngineMessageKey> {
+/// How a write ended.
+enum Written {
+    Stored(String),
+    Failed(EngineMessageKey),
+    RateLimited,
+}
+
+/// What the writer does after a write ended.
+enum Step {
+    Write(KeyWrite),
+    RetryAfter(Duration),
+}
+
+/// papo reports Ergo's `RATE_LIMITED` without its retry-after, so the rules pick the delay.
+async fn store_on_server(client: &papo::Client, write: &KeyWrite) -> Written {
     match server_key::store(client, write).await {
-        Ok(stored) => Ok(stored.map(|value| value.value).unwrap_or_default()),
-        Err(papo::Error::Disconnected(_) | papo::Error::Interrupted(_)) => {
-            Err(EngineMessageKey::Offline)
+        Ok(stored) => Written::Stored(stored.map(|value| value.value).unwrap_or_default()),
+        Err(papo::Error::Server(refused)) if refused.refusal() == papo::Refusal::RateLimited => {
+            Written::RateLimited
         }
-        Err(_) => Err(EngineMessageKey::CommandRefused),
+        Err(papo::Error::Disconnected(_) | papo::Error::Interrupted(_)) => {
+            Written::Failed(EngineMessageKey::Offline)
+        }
+        Err(_) => Written::Failed(EngineMessageKey::CommandRefused),
     }
 }
 
-async fn store_on_device<B: KvBackend>(
-    storage: &B,
-    label: &str,
-    write: KeyWrite,
-) -> Result<String, EngineMessageKey> {
-    notify::device::store(storage, label, &write)
-        .await
-        .map_err(|_| EngineMessageKey::StorageUnavailable)?;
-    Ok(match write {
+async fn store_on_device<B: KvBackend>(storage: &B, label: &str, write: KeyWrite) -> Written {
+    if notify::device::store(storage, label, &write).await.is_err() {
+        return Written::Failed(EngineMessageKey::StorageUnavailable);
+    }
+    Written::Stored(match write {
         KeyWrite::Set(value) => value,
         KeyWrite::Delete => String::new(),
     })
 }
 
-/// Applies a write's outcome to the rules it was made for, and returns the next write.
+/// Applies a write's outcome to the rules it was made for, and says what the writer does next.
 fn settle(
     state: &Arc<Mutex<RuntimeState>>,
     outbound: &mpsc::UnboundedSender<EngineToUi>,
     instance: u64,
     source: Source,
-    stored: Result<String, EngineMessageKey>,
-) -> Option<KeyWrite> {
+    written: Written,
+) -> Option<Step> {
     let mut guard = lock(state);
     let running = running_mut(&mut guard, instance)?;
     let rules = running
         .notify
         .as_mut()
         .filter(|rules| rules.source == source)?;
-    let next = match stored {
-        Ok(value) => rules.sync.write_stored(value),
-        Err(reason) => rules.sync.write_failed(reason),
+    let next = match written {
+        Written::Stored(value) => rules.sync.write_stored(value).map(Step::Write),
+        Written::Failed(reason) => rules.sync.write_failed(reason).map(Step::Write),
+        Written::RateLimited => Some(Step::RetryAfter(rules.sync.write_rate_limited())),
     };
     let events = publish(running);
     drop(guard);
     send_events(outbound, events);
     next
+}
+
+fn retry(state: &Arc<Mutex<RuntimeState>>, instance: u64, source: Source) -> Option<KeyWrite> {
+    let mut guard = lock(state);
+    running_mut(&mut guard, instance)?
+        .notify
+        .as_mut()
+        .filter(|rules| rules.source == source)?
+        .sync
+        .retry()
 }
 
 fn running_mut(state: &mut RuntimeState, instance: u64) -> Option<&mut RunningNetwork> {
