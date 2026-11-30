@@ -4381,8 +4381,7 @@ impl NetworkModel {
             let previous_mark = buffer.read_facts.mark();
             record.order = message_order(&message, record.order.2);
             chat_projection_mut(record)?.clone_from(&message);
-            let counts_as_mention = message.authorship != MessageAuthorship::Own
-                && (buffer.projection.kind == BufferKind::Direct || message.highlighted);
+            let counts_as_mention = counts_as_mention(buffer.projection.kind, &message);
             let metadata = buffer.chat_metadata.get_mut(&message_id)?;
             metadata.counts_as_mention = counts_as_mention;
             metadata.provisional_identity = None;
@@ -4746,9 +4745,7 @@ impl NetworkModel {
             return Err(StateError::MissingBuffer(buffer_id));
         };
         let redacted = matches!(projection.kind, MessageKind::Redacted(_));
-        let counts_as_mention = projection.authorship != MessageAuthorship::Own
-            && !redacted
-            && (buffer.projection.kind == BufferKind::Direct || projection.highlighted);
+        let counts_as_mention = counts_as_mention(buffer.projection.kind, &projection);
         let stub = (buffer.projection.kind != BufferKind::Server && !redacted)
             .then(|| message_stub(&projection, counts_as_mention))
             .flatten();
@@ -5239,6 +5236,13 @@ fn message_stub(message: &MessageProjection, mention: bool) -> Option<MessageStu
         provisional_time: None,
         mention,
     })
+}
+
+/// A peer's direct message, or a channel line that mentions this session; never a deleted one.
+fn counts_as_mention(kind: BufferKind, message: &MessageProjection) -> bool {
+    message.authorship != MessageAuthorship::Own
+        && !matches!(message.kind, MessageKind::Redacted(_))
+        && (kind == BufferKind::Direct || message.highlighted)
 }
 
 fn stub_msgid(message: &MessageProjection) -> String {
