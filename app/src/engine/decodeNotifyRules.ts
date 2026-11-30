@@ -8,7 +8,11 @@ import type { NotifyOutcome } from "./generated/NotifyOutcome";
 import type { NotifyRules } from "./generated/NotifyRules";
 import type { NotifySaveState } from "./generated/NotifySaveState";
 
-const NOTIFY_LEVELS: readonly NotifyLevel[] = ["every", "mentions", "nothing"];
+export const NOTIFY_LEVELS: readonly NotifyLevel[] = [
+  "every",
+  "mentions",
+  "nothing",
+];
 
 export const NOTIFY_OUTCOMES: readonly NotifyOutcome[] = [
   "chatter",
