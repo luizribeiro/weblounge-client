@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use ts_rs::TS;
 
 use crate::commands::{CommandSpec, CommandUsage};
-use crate::notify::ConversationNotify;
+use crate::notify::{ConversationNotify, NotifyRules};
 use crate::settings::{SettingChange, Settings};
 
 macro_rules! engine_message_keys {
@@ -1324,6 +1324,13 @@ pub enum EngineToUi {
     SettingsChanged {
         /// Every resolved setting after the change.
         settings: Settings,
+    },
+    /// A network's notification rules, once known and after each change.
+    NotifyRulesChanged {
+        /// The network.
+        network_id: NetworkId,
+        /// Its rules as shown.
+        rules: NotifyRules,
     },
     /// Result of reading the device-local notification prompt preference.
     NotificationPromptDismissalLoaded {

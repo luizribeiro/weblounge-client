@@ -5,7 +5,10 @@ import {
   isRecord,
 } from "./decode-primitives";
 import { decodeCommandSpecs, decodeCommandUsage } from "./decodeCommandSpec";
-import { decodeConversationNotify } from "./decodeNotifyRules";
+import {
+  decodeConversationNotify,
+  decodeNotifyRules,
+} from "./decodeNotifyRules";
 import { decodeSettings } from "./decodeSettings";
 import { decodeTimelineItem } from "./decodeTimelineItem";
 import { decodePerson } from "./decodeTimelinePeople";
@@ -548,6 +551,12 @@ function decodeEngineMessage(value: unknown): EngineToUi {
       if (settings !== undefined) return { type: messageType, settings };
       break;
     }
+    case "notify_rules_changed": {
+      const rules = decodeNotifyRules(value.rules);
+      if (typeof value.network_id === "number" && rules !== undefined)
+        return { type: messageType, network_id: value.network_id, rules };
+      break;
+    }
     case "notification_prompt_dismissal_loaded":
       if (
         typeof value.command_id === "string" &&
@@ -845,6 +854,7 @@ function isEngineMessageType(value: string): value is EngineToUi["type"] {
     value === "push_device_loaded" ||
     value === "settings_loaded" ||
     value === "settings_changed" ||
+    value === "notify_rules_changed" ||
     value === "notification_prompt_dismissal_loaded" ||
     value === "upload_resolved" ||
     value === "push_state_changed" ||

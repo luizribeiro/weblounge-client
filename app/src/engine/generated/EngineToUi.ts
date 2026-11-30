@@ -14,6 +14,7 @@ import type { NetworkId } from "./NetworkId";
 import type { NetworkProjection } from "./NetworkProjection";
 import type { NoticeAction } from "./NoticeAction";
 import type { NoticeTone } from "./NoticeTone";
+import type { NotifyRules } from "./NotifyRules";
 import type { PushDeviceCredentials } from "./PushDeviceCredentials";
 import type { PushState } from "./PushState";
 import type { Settings } from "./Settings";
@@ -88,7 +89,15 @@ settings: Settings, } | { "type": "settings_changed",
 /**
  * Every resolved setting after the change.
  */
-settings: Settings, } | { "type": "notification_prompt_dismissal_loaded",
+settings: Settings, } | { "type": "notify_rules_changed",
+/**
+ * The network.
+ */
+network_id: NetworkId,
+/**
+ * Its rules as shown.
+ */
+rules: NotifyRules, } | { "type": "notification_prompt_dismissal_loaded",
 /**
  * Request correlation identifier.
  */

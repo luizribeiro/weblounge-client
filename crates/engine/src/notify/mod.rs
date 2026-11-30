@@ -8,6 +8,11 @@ pub(crate) mod device;
 mod edit;
 #[allow(dead_code, reason = "the runtime sets the rules in a later commit")]
 mod effective;
+#[allow(
+    dead_code,
+    reason = "the runtime publishes the rules in a later commit"
+)]
+mod network;
 #[allow(dead_code, reason = "the runtime detects the source in a later commit")]
 mod source;
 #[allow(dead_code, reason = "the runtime saves rules in a later commit")]
@@ -16,6 +21,8 @@ mod view;
 
 use edit::Edit;
 pub(crate) use effective::EffectiveRules;
+use source::Source;
+use sync::RulesSync;
 pub use view::{
     ConversationNotify, NotifyChange, NotifyConversation, NotifyException, NotifyLevel,
     NotifyRules, NotifySaveState, NotifySource,
