@@ -8,6 +8,8 @@ use crate::{
 };
 
 const METADATA_CAPS: &[&str] = &["batch", "draft/metadata-2", "labeled-response"];
+const NOTIFY_TOKEN: &str = " weblounge.org/NOTIFY=1,a";
+const KEY_REPLY: &str = "761 weblounge weblounge weblounge.org/notify private";
 
 struct Session {
     client: papo::Client,
@@ -85,13 +87,50 @@ impl Session {
         }
     }
 
-    async fn rules_saved(&mut self) -> NotifyRules {
+    async fn rules_until(&mut self, wanted: impl Fn(&NotifyRules) -> bool) -> NotifyRules {
         loop {
             let rules = self.rules().await;
-            if rules.save == NotifySaveState::Saved {
+            if wanted(&rules) {
                 return rules;
             }
         }
+    }
+
+    async fn rules_saved(&mut self) -> NotifyRules {
+        self.rules_until(|rules| rules.save == NotifySaveState::Saved)
+            .await
+    }
+
+    /// The next line the client sends that contains `needle`, past other requests.
+    async fn sent(&mut self, needle: &str) -> String {
+        loop {
+            let line = self.wire.next_sent().await;
+            if line.contains(needle) {
+                return line;
+            }
+        }
+    }
+
+    async fn answer(&mut self, request: &str, reply: &str) {
+        let label = request
+            .strip_prefix("@label=")
+            .and_then(|line| line.split_once(' '))
+            .map(|(label, _)| label)
+            .expect("metadata requests are labeled");
+        self.wire
+            .server(format!("@label={label} :offline.test {reply}"))
+            .await;
+    }
+
+    /// Connects to a server that keeps the rules, which hold `stored`.
+    async fn connect_with_server_rules(&mut self, stored: &str) {
+        self.connect(NOTIFY_TOKEN).await;
+        let subscribe = self.sent("METADATA * SUB weblounge.org/notify").await;
+        self.answer(&subscribe, "770 weblounge weblounge.org/notify")
+            .await;
+        let get = self.sent("GET weblounge.org/notify").await;
+        assert!(get.ends_with(" METADATA weblounge GET weblounge.org/notify"));
+        self.answer(&get, &format!("{KEY_REPLY} :{stored}")).await;
     }
 
     fn change(&self, change: NotifyChange) -> Vec<EngineToUi> {
@@ -264,4 +303,60 @@ async fn changes_the_rules_cannot_hold_are_refused_with_a_typed_error() {
         session.device_rules().await,
         format!("1 q={}", channels.join(","))
     );
+}
+
+#[tokio::test]
+async fn with_the_token_rules_live_in_the_server_key_and_follow_other_sessions() {
+    let mut session = Session::new();
+    session.connect_with_server_rules("1 l=m q=#random").await;
+    let loaded = session.rules().await;
+    let ops = session.join("#ops").await;
+
+    session.change(NotifyChange::Mute {
+        buffer_id: ops,
+        muted: true,
+    });
+    let first = session.sent("METADATA * SET").await;
+    session.change(NotifyChange::NetworkLevel {
+        level: NotifyLevel::Nothing,
+    });
+    session
+        .answer(&first, &format!("{KEY_REPLY} :1 l=m q=#ops,#random"))
+        .await;
+    let second = session.sent("METADATA * SET").await;
+    session
+        .answer(&second, &format!("{KEY_REPLY} :1 l=n q=#ops,#random"))
+        .await;
+    let saved = session
+        .rules_until(|rules| {
+            rules.save == NotifySaveState::Saved && rules.level == Some(NotifyLevel::Nothing)
+        })
+        .await;
+    session
+        .wire
+        .server(":offline.test METADATA weblounge weblounge.org/notify private :1 l=a")
+        .await;
+    session
+        .process_until(|event| {
+            matches!(event, papo::Event::MetadataChanged(changed)
+                if changed.value.as_ref().is_some_and(|value| value.value == "1 l=a"))
+        })
+        .await;
+    let elsewhere = session
+        .rules_until(|rules| rules.level == Some(NotifyLevel::Every))
+        .await;
+
+    assert_eq!(
+        (loaded.source, loaded.default, loaded.level),
+        (
+            NotifySource::Server,
+            NotifyLevel::Every,
+            Some(NotifyLevel::Mentions)
+        )
+    );
+    assert!(first.ends_with(" METADATA * SET weblounge.org/notify :1 l=m q=#ops,#random"));
+    assert!(second.ends_with(" METADATA * SET weblounge.org/notify :1 l=n q=#ops,#random"));
+    assert_eq!(saved.exceptions.len(), 2);
+    assert!(elsewhere.exceptions.is_empty());
+    assert_eq!(session.device_rules().await, "");
 }

@@ -4897,7 +4897,7 @@ fn process_event_at(
     };
     let mut output = Vec::new();
     let peer_facts_may_change = crate::direct_peer::may_change(&event);
-    let rules_event = notify::RulesEvent::of(&event);
+    let rules_event = notify::RulesEvent::of(&event, event_state);
     let membership_grew = crate::members::channels_gaining_members(&event, &snapshot);
     let departed = crate::peer_pin::departures(&event, event_state);
     running

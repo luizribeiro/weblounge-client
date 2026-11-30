@@ -8,18 +8,25 @@ use crate::{
     EngineMessageKey, EngineToUi, NetworkId,
     name_key::NameKey,
     notify::{self, Edit, NetworkRules, NotifyChange, NotifyConversation, Source},
+    storage::KvBackend,
 };
 
+mod server_key;
+
 /// What a papo event means for the network's rules.
-#[derive(Clone, Copy)]
 pub(super) enum RulesEvent {
     Connected,
+    /// A session of this account stored the rules key; `None` once it was removed.
+    Stored(Option<papo::MetadataValue>),
 }
 
 impl RulesEvent {
-    pub(super) const fn of(event: &papo::Event) -> Option<Self> {
+    pub(super) fn of(event: &papo::Event, state: &papo::State) -> Option<Self> {
         match event {
             papo::Event::Connected(_) => Some(Self::Connected),
+            papo::Event::MetadataChanged(changed) if server_key::is_own(changed, state) => {
+                Some(Self::Stored(changed.value.clone()))
+            }
             _ => None,
         }
     }
@@ -33,6 +40,7 @@ pub(super) fn handle(
 ) {
     match event {
         RulesEvent::Connected => load(state, outbound, instance),
+        RulesEvent::Stored(value) => stored_elsewhere(state, outbound, instance, value),
     }
 }
 
@@ -42,22 +50,53 @@ fn load(
     outbound: &mpsc::UnboundedSender<EngineToUi>,
     instance: u64,
 ) {
-    let Some((source, label, storage)) = with_network(state, instance, |running, storage| {
-        let source = Source::detect(&running.client.snapshot());
-        (source, running.model.label().to_owned(), storage)
-    }) else {
+    let Some((source, client, label, storage)) =
+        with_network(state, instance, |running, storage| {
+            let source = Source::detect(&running.client.snapshot());
+            let label = running.model.label().to_owned();
+            (source, running.client.clone(), label, storage)
+        })
+    else {
         return;
     };
-    if source != Source::Device {
-        return;
-    }
     let (state, outbound) = (Arc::clone(state), outbound.clone());
     spawn_task(async move {
-        let stored = notify::device::load(storage.as_ref(), &label)
-            .await
-            .unwrap_or_default();
+        let stored = match source {
+            Source::Server { .. } => match server_key::read(&client).await {
+                Ok(value) => value.map(|value| value.value).unwrap_or_default(),
+                Err(_) => return,
+            },
+            Source::Device => notify::device::load(storage.as_ref(), &label)
+                .await
+                .unwrap_or_default(),
+        };
         install(&state, &outbound, instance, source, stored);
     });
+}
+
+fn stored_elsewhere(
+    state: &Arc<Mutex<RuntimeState>>,
+    outbound: &mpsc::UnboundedSender<EngineToUi>,
+    instance: u64,
+    value: Option<papo::MetadataValue>,
+) {
+    let mut guard = lock(state);
+    let Some(running) = running_mut(&mut guard, instance) else {
+        return;
+    };
+    let Some(rules) = running
+        .notify
+        .as_mut()
+        .filter(|rules| matches!(rules.source, Source::Server { .. }))
+    else {
+        return;
+    };
+    rules
+        .sync
+        .stored_elsewhere(value.map(|value| value.value).unwrap_or_default());
+    let events = publish(running);
+    drop(guard);
+    send_events(outbound, events);
 }
 
 /// Keeps edits not yet stored when the rules are reloaded from where they already lived.
@@ -114,7 +153,12 @@ pub(super) fn change(
         Ok(edit) => edit,
         Err(message_key) => return rejected_command(command_id, message_key),
     };
-    let Some(rules) = running.notify.as_mut() else {
+    let connected = running.client.snapshot().is_connected();
+    let Some(rules) = running
+        .notify
+        .as_mut()
+        .filter(|rules| connected || rules.source == Source::Device)
+    else {
         return rejected_command(command_id, EngineMessageKey::Offline);
     };
     if let Err(refusal) = rules.sync.edit(edit) {
@@ -182,25 +226,48 @@ fn spawn_writes(
     spawn_task(async move {
         let mut next = Some(first);
         while let Some(write) = next {
-            let Some((label, storage)) = with_network(&state, instance, |running, storage| {
-                (running.model.label().to_owned(), storage)
-            }) else {
+            let Some((client, label, storage)) =
+                with_network(&state, instance, |running, storage| {
+                    let label = running.model.label().to_owned();
+                    (running.client.clone(), label, storage)
+                })
+            else {
                 return;
             };
-            let stored = notify::device::store(storage.as_ref(), &label, &write)
-                .await
-                .map(|()| stored_value(write))
-                .map_err(|_| EngineMessageKey::StorageUnavailable);
+            let stored = match source {
+                Source::Server { .. } => store_on_server(&client, &write).await,
+                Source::Device => store_on_device(storage.as_ref(), &label, write).await,
+            };
             next = settle(&state, &outbound, instance, source, stored);
         }
     });
 }
 
-fn stored_value(write: KeyWrite) -> String {
-    match write {
+async fn store_on_server(
+    client: &papo::Client,
+    write: &KeyWrite,
+) -> Result<String, EngineMessageKey> {
+    match server_key::store(client, write).await {
+        Ok(stored) => Ok(stored.map(|value| value.value).unwrap_or_default()),
+        Err(papo::Error::Disconnected(_) | papo::Error::Interrupted(_)) => {
+            Err(EngineMessageKey::Offline)
+        }
+        Err(_) => Err(EngineMessageKey::CommandRefused),
+    }
+}
+
+async fn store_on_device<B: KvBackend>(
+    storage: &B,
+    label: &str,
+    write: KeyWrite,
+) -> Result<String, EngineMessageKey> {
+    notify::device::store(storage, label, &write)
+        .await
+        .map_err(|_| EngineMessageKey::StorageUnavailable)?;
+    Ok(match write {
         KeyWrite::Set(value) => value,
         KeyWrite::Delete => String::new(),
-    }
+    })
 }
 
 /// Applies a write's outcome to the rules it was made for, and returns the next write.
