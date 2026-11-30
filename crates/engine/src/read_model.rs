@@ -375,12 +375,13 @@ impl<'a> NotifyPolicy<'a> {
         }
     }
 
-    /// How an unread message notifies; stubs never hold own messages.
+    /// How a peer's message notifies; `mention` is the stub's fact, true for every direct
+    /// message.
     #[must_use]
-    pub fn outcome(self, stub: &MessageStub) -> Outcome {
+    pub fn outcome(self, mention: bool) -> Outcome {
         let line = LineFacts {
             own: false,
-            mentions_self: stub.mention,
+            mentions_self: mention,
         };
         decide(self.rules, self.default, self.conversation, line)
     }
@@ -395,7 +396,7 @@ impl<'a> NotifyPolicy<'a> {
     }
 
     fn notifies(self, stub: &MessageStub) -> bool {
-        self.outcome(stub) != Outcome::Silent
+        self.outcome(stub.mention) != Outcome::Silent
     }
 }
 

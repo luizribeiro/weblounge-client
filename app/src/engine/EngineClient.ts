@@ -8,6 +8,7 @@ import { decodeCommandSpecs, decodeCommandUsage } from "./decodeCommandSpec";
 import {
   decodeConversationNotify,
   decodeNotifyRules,
+  NOTIFY_OUTCOMES,
 } from "./decodeNotifyRules";
 import { decodeSettings } from "./decodeSettings";
 import { decodeTimelineItem } from "./decodeTimelineItem";
@@ -724,8 +725,12 @@ function decodeEngineMessage(value: unknown): EngineToUi {
     case "notifiable_message_received": {
       const buffer = decodeBuffer(value.buffer);
       const message = decodeMessage(value.message);
-      if (buffer !== undefined && message !== undefined)
-        return { type: messageType, buffer, message };
+      if (
+        buffer !== undefined &&
+        message !== undefined &&
+        isOneOf(value.outcome, NOTIFY_OUTCOMES)
+      )
+        return { type: messageType, buffer, message, outcome: value.outcome };
       break;
     }
     case "message_redacted":

@@ -47,7 +47,7 @@ use std::rc::Rc;
 
 pub use notify::{
     ConversationNotify, NotifyChange, NotifyConversation, NotifyException, NotifyLevel,
-    NotifyRules, NotifySaveState, NotifySource,
+    NotifyOutcome, NotifyRules, NotifySaveState, NotifySource,
 };
 pub use settings::{AppSetting, AppSettings, Density, SettingChange, Settings, ThemePreference};
 

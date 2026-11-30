@@ -1122,12 +1122,16 @@ describe("WorkerEngineClient", () => {
         server_time_ms: 1_700_000_000_000,
         received_at_ms: 1_700_000_000_010,
       },
+      outcome: "direct",
     };
 
     port.emit(message);
 
     expect(frames).toHaveLength(0);
     expect(listener).toHaveBeenCalledWith(message);
+    expect(() => port.emit({ ...message, outcome: "silent" })).toThrow(
+      "invalid engine message",
+    );
   });
 
   it("delivers push registration messages to a hidden page without a frame", () => {

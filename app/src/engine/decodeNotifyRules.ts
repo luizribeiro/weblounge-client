@@ -4,10 +4,17 @@ import { ENGINE_MESSAGE_KEYS } from "./generated/EngineMessageKeys";
 import type { NotifyConversation } from "./generated/NotifyConversation";
 import type { NotifyException } from "./generated/NotifyException";
 import type { NotifyLevel } from "./generated/NotifyLevel";
+import type { NotifyOutcome } from "./generated/NotifyOutcome";
 import type { NotifyRules } from "./generated/NotifyRules";
 import type { NotifySaveState } from "./generated/NotifySaveState";
 
 const NOTIFY_LEVELS: readonly NotifyLevel[] = ["every", "mentions", "nothing"];
+
+export const NOTIFY_OUTCOMES: readonly NotifyOutcome[] = [
+  "chatter",
+  "mention",
+  "direct",
+];
 
 function isNullableLevel(value: unknown): value is NotifyLevel | null {
   return value === null || isOneOf(value, NOTIFY_LEVELS);

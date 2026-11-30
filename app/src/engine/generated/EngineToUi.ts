@@ -14,6 +14,7 @@ import type { NetworkId } from "./NetworkId";
 import type { NetworkProjection } from "./NetworkProjection";
 import type { NoticeAction } from "./NoticeAction";
 import type { NoticeTone } from "./NoticeTone";
+import type { NotifyOutcome } from "./NotifyOutcome";
 import type { NotifyRules } from "./NotifyRules";
 import type { PushDeviceCredentials } from "./PushDeviceCredentials";
 import type { PushState } from "./PushState";
@@ -250,7 +251,11 @@ buffer: BufferProjection,
 /**
  * The message that arrived.
  */
-message: MessageProjection, } | { "type": "draft_key_changed",
+message: MessageProjection,
+/**
+ * How it notifies.
+ */
+outcome: NotifyOutcome, } | { "type": "draft_key_changed",
 /**
  * Previous storage key to consume.
  */

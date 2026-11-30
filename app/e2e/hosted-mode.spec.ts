@@ -2687,6 +2687,7 @@ async function emitNotifiableDirectMessage(
           topic: null,
           unread: 1,
           mentions: 1,
+          notifying: 1,
         },
         message: {
           id: 990,
@@ -2703,6 +2704,7 @@ async function emitNotifiableDirectMessage(
           server_time_ms: 1_700_000_000_000,
           received_at_ms: 1_700_000_000_000,
         },
+        outcome: "direct",
       });
     },
     { serverId: msgid, text: directMessageText(msgid) },

@@ -17,7 +17,7 @@ use crate::{
     direct_peer::DirectPeer,
     fetched_parents::{FetchedParent, FetchedParents},
     name_key::NameKey,
-    notify::{ConversationNotify, EffectiveRules},
+    notify::{ConversationNotify, EffectiveRules, NotifyOutcome},
     peer_pin::{PeerPin, PinCheck, PinMismatch},
     pushed_messages::{PushedMessage, PushedMessageKind},
     reactions::{ReactionAction, ReactionActor, ReactionIndex, ReactionUpdate, ReactionVersion},
@@ -4249,16 +4249,23 @@ impl NetworkModel {
         message: &MessageProjection,
     ) -> Option<EngineToUi> {
         let buffer = self.buffers.get(&buffer_id)?;
-        let alerts = buffer.chat_metadata.get(&message.id)?.counts_as_mention;
+        let msgid = stub_msgid(message);
         let unread = buffer
             .read_facts
-            .mark()
-            .is_none_or(|mark| ServerTimeMs::new(message_time(message)) > mark);
-        (alerts && unread && buffer.projection.kind != BufferKind::Server).then(|| {
-            EngineToUi::NotifiableMessageReceived {
-                buffer: buffer.projection.clone(),
-                message: Box::new(message.clone()),
-            }
+            .stubs()
+            .iter()
+            .find(|stub| stub.msgid == msgid)?;
+        let outcome = self
+            .notify
+            .as_ref()
+            .unwrap_or(&EffectiveRules::UNKNOWN)
+            .with_policy(buffer.key.as_ref()?, |policy| {
+                policy.outcome(unread.mention)
+            })?;
+        Some(EngineToUi::NotifiableMessageReceived {
+            buffer: buffer.projection.clone(),
+            message: Box::new(message.clone()),
+            outcome: NotifyOutcome::of(outcome)?,
         })
     }
 
@@ -5227,15 +5234,19 @@ fn has_unread_transcript_gap(buffer: &BufferState) -> bool {
 
 fn message_stub(message: &MessageProjection, mention: bool) -> Option<MessageStub> {
     (message.authorship != MessageAuthorship::Own && is_committed(message)).then(|| MessageStub {
-        msgid: message
-            .server_ids
-            .first()
-            .cloned()
-            .unwrap_or_else(|| format!("local:{}", message.id.0)),
+        msgid: stub_msgid(message),
         time: ServerTimeMs::new(message_time(message)),
         provisional_time: None,
         mention,
     })
+}
+
+fn stub_msgid(message: &MessageProjection) -> String {
+    message
+        .server_ids
+        .first()
+        .cloned()
+        .unwrap_or_else(|| format!("local:{}", message.id.0))
 }
 
 /// Pending sends flush after every confirmed one, so a confirmed row's server time must not sort
@@ -7937,15 +7948,76 @@ mod tests {
     }
 
     fn notified_texts(events: &[EngineToUi]) -> Vec<(BufferKind, String)> {
+        notified(events)
+            .into_iter()
+            .map(|(kind, text, _)| (kind, text))
+            .collect()
+    }
+
+    fn notified(events: &[EngineToUi]) -> Vec<(BufferKind, String, crate::NotifyOutcome)> {
         events
             .iter()
             .filter_map(|event| match event {
-                EngineToUi::NotifiableMessageReceived { buffer, message } => {
-                    Some((buffer.kind, message.text.clone()))
-                }
+                EngineToUi::NotifiableMessageReceived {
+                    buffer,
+                    message,
+                    outcome,
+                } => Some((buffer.kind, message.text.clone(), *outcome)),
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn notifiable_messages_carry_how_the_rules_say_they_notify() {
+        use crate::{NotifyOutcome, notify::EffectiveRules};
+        use weblounge_notify_rules::{Level, decode};
+
+        let (mut model, state) = model(10);
+        model.set_notify_rules(EffectiveRules::new(
+            decode("1 a=#room q=#room,alice"),
+            Level::Mentions,
+        ));
+        let channel_line = |text: &str, msgid: &str, time: i64| {
+            incoming(
+                &state,
+                text,
+                Some(msgid),
+                Some(time),
+                time,
+                TimelineOrigin::Live,
+            )
+        };
+        let mut notified_by = |message| notified(&model.receive_incoming(message, &state));
+
+        assert!(notified_by(channel_line("lunch anyone?", "c1", 1_000)).is_empty());
+        assert_eq!(
+            notified_by(channel_line("weblounge: you there?", "c2", 2_000)),
+            [(
+                BufferKind::Channel,
+                "weblounge: you there?".to_owned(),
+                NotifyOutcome::Mention
+            )]
+        );
+        assert!(notified_by(direct_incoming(&state, "alice", "muted", 3_000)).is_empty());
+        assert_eq!(
+            notified_by(direct_incoming(&state, "bob", "hello", 4_000)),
+            [(
+                BufferKind::Direct,
+                "hello".to_owned(),
+                NotifyOutcome::Direct
+            )]
+        );
+
+        model.set_notify_rules(EffectiveRules::new(decode("1 a=#room"), Level::Mentions));
+        assert_eq!(
+            notified(&model.receive_incoming(channel_line("deploying now", "c3", 5_000), &state)),
+            [(
+                BufferKind::Channel,
+                "deploying now".to_owned(),
+                NotifyOutcome::Chatter
+            )]
+        );
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use ts_rs::TS;
 
 use crate::commands::{CommandSpec, CommandUsage};
-use crate::notify::{ConversationNotify, NotifyChange, NotifyRules};
+use crate::notify::{ConversationNotify, NotifyChange, NotifyOutcome, NotifyRules};
 use crate::settings::{SettingChange, Settings};
 
 macro_rules! engine_message_keys {
@@ -1491,12 +1491,14 @@ pub enum EngineToUi {
         /// Server identifiers of the deleted message's lines.
         msgids: Vec<String>,
     },
-    /// A live peer message that should alert: a direct message or a mention, unread on arrival.
+    /// A live peer message that notifies by the network's rules, unread on arrival.
     NotifiableMessageReceived {
         /// Complete current projection of the message's buffer.
         buffer: BufferProjection,
         /// The message that arrived.
         message: Box<MessageProjection>,
+        /// How it notifies.
+        outcome: NotifyOutcome,
     },
     /// Move a UI-owned draft when a direct message gains a more durable identity.
     DraftKeyChanged {

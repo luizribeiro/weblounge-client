@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
-use weblounge_notify_rules::Level;
+use weblounge_notify_rules::{Level, Outcome};
 
 use crate::{BufferId, EngineMessageKey};
 
@@ -32,6 +32,30 @@ impl From<NotifyLevel> for Level {
             NotifyLevel::Every => Self::Every,
             NotifyLevel::Mentions => Self::Mentions,
             NotifyLevel::Nothing => Self::Nothing,
+        }
+    }
+}
+
+/// How a message that notifies does so (design 41's outcomes other than silent).
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum NotifyOutcome {
+    /// A channel message that notifies only because the channel is on every message.
+    Chatter,
+    /// A channel message that mentions this account.
+    Mention,
+    /// A direct message.
+    Direct,
+}
+
+impl NotifyOutcome {
+    /// The outcome, unless the message notifies nothing.
+    pub(crate) const fn of(outcome: Outcome) -> Option<Self> {
+        match outcome {
+            Outcome::Silent => None,
+            Outcome::Chatter => Some(Self::Chatter),
+            Outcome::Mention => Some(Self::Mention),
+            Outcome::Direct => Some(Self::Direct),
         }
     }
 }
