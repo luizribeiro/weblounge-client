@@ -15,6 +15,13 @@ const buffer: BufferProjection = {
   mentions: 2,
 };
 
+const mutedRule = {
+  effective: "every",
+  set: null,
+  network: "every",
+  muted: true,
+} as const;
+
 describe("SidebarRow", () => {
   it.each([
     ["direct", "alice", "Close conversation with alice", "Close conversation"],
@@ -161,20 +168,110 @@ describe("SidebarRow", () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
-  it("renders unread and muted states without a mention badge", () => {
+  it("dims a muted row behind a crossed-out bell and greys its count", () => {
+    const { container } = render(() => (
+      <SidebarRow
+        active={false}
+        buffer={{ ...buffer, mentions: 0, quiet: true, notify: mutedRule }}
+        onClick={() => {}}
+        tabIndex={-1}
+      />
+    ));
+
+    const row = screen.getByRole("button", {
+      name: "#lounge, 4 unread, muted",
+    });
+    expect(row).toHaveAttribute("data-notify-mark", "muted");
+    expect(row.querySelector("[data-icon='bell-off']")).not.toBeNull();
+    expect(row.querySelector("[data-badge-kind]")).toHaveAttribute(
+      "data-badge-kind",
+      "quiet",
+    );
+    expect(container.querySelector("[data-sidebar-row]")?.className).toMatch(
+      /muted/u,
+    );
+  });
+
+  it("keeps the mention badge on a muted channel whose mention notifies", () => {
     render(() => (
       <SidebarRow
         active={false}
-        buffer={{ ...buffer, mentions: 0 }}
-        muted
+        buffer={{ ...buffer, notify: mutedRule }}
+        onClick={() => {}}
+        tabIndex={-1}
+      />
+    ));
+
+    const row = screen.getByRole("button", {
+      name: "#lounge, 4 unread, including mentions, muted",
+    });
+    expect(row.querySelector("[data-badge-kind]")).toHaveAttribute(
+      "data-badge-kind",
+      "mention",
+    );
+  });
+
+  it("names a read muted conversation muted", () => {
+    render(() => (
+      <SidebarRow
+        active={false}
+        buffer={{
+          ...buffer,
+          kind: "direct",
+          title: "bender",
+          unread: 0,
+          mentions: 0,
+          notify: mutedRule,
+        }}
         onClick={() => {}}
         tabIndex={-1}
       />
     ));
 
     expect(
-      screen.getByRole("button", { name: "#lounge, 4 unread" }),
-    ).toHaveAttribute("data-muted", "true");
+      screen.getByRole("button", { name: "bender, muted" }),
+    ).toHaveAttribute("data-notify-mark", "muted");
+  });
+
+  it("marks a channel set to Mentions only with @", () => {
+    render(() => (
+      <SidebarRow
+        active={false}
+        buffer={{
+          ...buffer,
+          unread: 0,
+          mentions: 0,
+          notify: {
+            ...mutedRule,
+            effective: "mentions",
+            set: "mentions",
+            muted: false,
+          },
+        }}
+        onClick={() => {}}
+        tabIndex={-1}
+      />
+    ));
+
+    const row = screen.getByRole("button", { name: "#lounge, mentions only" });
+    expect(row.querySelector("[data-icon='at']")).not.toBeNull();
+  });
+
+  it("shows no mark on a channel that follows its network", () => {
+    render(() => (
+      <SidebarRow
+        active={false}
+        buffer={{ ...buffer, notify: { ...mutedRule, muted: false } }}
+        onClick={() => {}}
+        tabIndex={-1}
+      />
+    ));
+
+    const row = screen.getByRole("button", {
+      name: "#lounge, 4 unread, including mentions",
+    });
+    expect(row).not.toHaveAttribute("data-notify-mark");
+    expect(row.querySelector("[data-icon]")).toBeNull();
   });
 
   it.each([

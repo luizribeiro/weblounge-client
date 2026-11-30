@@ -1,4 +1,4 @@
-import { createSignal, type JSX, onCleanup } from "solid-js";
+import { createSignal, type JSX, onCleanup, Show } from "solid-js";
 import type { BufferProjection } from "../../engine/protocol";
 import { t } from "../../strings";
 import {
@@ -6,7 +6,12 @@ import {
   contextMenuRegistry,
 } from "../../ui/context-menu";
 import { Line } from "../../ui/Line";
-import { unreadBadge } from "../unread/unread-badge";
+import { NotifyStateIcon } from "../notifications/NotifyStateIcon";
+import {
+  type NotifyMark,
+  notifyMark,
+} from "../notifications/notify-presentation";
+import { type UnreadBadge, unreadBadge } from "../unread/unread-badge";
 import { BufferPrefix } from "./BufferPrefix";
 import styles from "./SidebarRow.module.css";
 import { trailingSlot } from "./trailing-slot";
@@ -17,7 +22,6 @@ export interface SidebarRowProps {
   readonly badgesSuppressed?: boolean;
   readonly jumpSlot?: number | undefined;
   readonly jumpHintShown?: boolean;
-  readonly muted?: boolean;
   readonly tabIndex: number;
   readonly onClick: JSX.EventHandler<HTMLButtonElement, MouseEvent>;
   readonly onFocus?: JSX.EventHandler<HTMLButtonElement, FocusEvent>;
@@ -31,6 +35,7 @@ export function SidebarRow(props: SidebarRowProps) {
   onCleanup(() => unregisterContextSurface());
   const showBadges = () => props.badgesSuppressed !== true;
   const badge = () => (showBadges() ? unreadBadge(props.buffer) : undefined);
+  const mark = () => notifyMark(props.buffer);
   const [pointerInside, setPointerInside] = createSignal(false);
   const [focusInside, setFocusInside] = createSignal(false);
   const closable = () => props.onClose !== undefined;
@@ -61,7 +66,7 @@ export function SidebarRow(props: SidebarRowProps) {
   return (
     <div
       class={`${styles.row} ${props.active ? styles.active : ""} ${
-        props.muted === true ? styles.muted : ""
+        mark() === "muted" ? styles.muted : ""
       } ${visibleUnread() > 0 ? styles.unread : ""}`}
       data-sidebar-row="true"
       data-trailing={slot()}
@@ -76,12 +81,12 @@ export function SidebarRow(props: SidebarRowProps) {
       onPointerLeave={() => setPointerInside(false)}
     >
       <button
-        aria-label={rowLabel(props.buffer, badge()?.label)}
+        aria-label={rowLabel(props.buffer, badge(), mark())}
         aria-current={props.active ? "page" : undefined}
         class={styles.open}
         data-buffer-id={props.buffer.id}
         data-mentions={visibleMentions()}
-        data-muted={props.muted === true ? "true" : undefined}
+        data-notify-mark={mark()}
         data-unread={visibleUnread()}
         onClick={props.onClick}
         {...middleClickClose}
@@ -105,20 +110,23 @@ export function SidebarRow(props: SidebarRowProps) {
           class={styles.prefix}
           data-sidebar-prefix="true"
         />
-        <Line
-          class={styles.title}
-          data-sidebar-name="true"
-          title={props.buffer.title}
-        >
-          {name()}
-        </Line>
+        <span class={styles.name}>
+          <Line
+            class={styles.title}
+            data-sidebar-name="true"
+            title={props.buffer.title}
+          >
+            {name()}
+          </Line>
+          <Show when={mark()} keyed>
+            {(shown) => <NotifyStateIcon class={styles.mark} state={shown} />}
+          </Show>
+        </span>
         <span class={styles.slot} data-sidebar-slot="true">
           {badge() !== undefined && (
             <Line
               aria-label={badge()?.label}
-              class={`${styles.badge} ${
-                badge()?.kind === "mention" ? styles.mention : ""
-              }`}
+              class={`${styles.badge} ${badgeKindClass[badge()?.kind ?? "unread"]}`}
               data-badge-kind={badge()?.kind}
               role="status"
             >
@@ -154,6 +162,12 @@ export function SidebarRow(props: SidebarRowProps) {
   );
 }
 
+const badgeKindClass = {
+  mention: styles.mention,
+  quiet: styles.quiet,
+  unread: "",
+} as const;
+
 function isMiddleButton(event: MouseEvent): boolean {
   return event.button === 1;
 }
@@ -179,20 +193,34 @@ function closeCopy(buffer: BufferProjection): {
 
 function rowLabel(
   buffer: BufferProjection,
-  badgeLabel: string | undefined,
+  badge: UnreadBadge | undefined,
+  mark: NotifyMark | undefined,
 ): string {
   const presence = buffer.peer_presence;
   const title = rowTitleLabel(buffer);
-  const label =
-    badgeLabel === undefined
-      ? title
-      : t("sidebar.row_label", { title, badge: badgeLabel });
+  const label = [badge?.label, spokenMark(mark, badge)].reduce<string>(
+    (named, part) =>
+      part === undefined
+        ? named
+        : t("sidebar.row_label", { title: named, badge: part }),
+    title,
+  );
   return presence === undefined
     ? label
     : t("sidebar.row_presence_label", {
         label,
         presence: t(`sidebar.presence.${presence}`),
       });
+}
+
+/** The row's mark in words, unless its quiet badge already says "muted". */
+function spokenMark(
+  mark: NotifyMark | undefined,
+  badge: UnreadBadge | undefined,
+): string | undefined {
+  if (mark === undefined || (mark === "muted" && badge?.kind === "quiet"))
+    return undefined;
+  return t(`sidebar.notify_mark.${mark}`);
 }
 
 function rowTitleLabel(buffer: BufferProjection): string {

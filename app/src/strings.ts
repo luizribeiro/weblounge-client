@@ -533,6 +533,8 @@ export const messages = {
   "sidebar.row_label": "{title}, {badge}",
   "sidebar.row_bot_label": "{title}, {bot}",
   "sidebar.row_presence_label": "{label}, {presence}",
+  "sidebar.notify_mark.mentions": "mentions only",
+  "sidebar.notify_mark.muted": "muted",
   "sidebar.presence.online": "online",
   "sidebar.presence.away": "away",
   "sidebar.presence.offline": "offline",

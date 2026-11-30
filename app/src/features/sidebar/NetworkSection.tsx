@@ -11,7 +11,7 @@ import styles from "./Sidebar.module.css";
 import { SidebarRow } from "./SidebarRow";
 import { conversations, serverBuffer } from "./sidebar-order";
 
-export type SidebarBuffer = BufferProjection & { readonly muted?: boolean };
+export type SidebarBuffer = BufferProjection;
 
 interface NetworkSectionProps {
   readonly network: NetworkProjection;
@@ -94,7 +94,6 @@ export function NetworkSection(props: NetworkSectionProps) {
                     buffer={current()}
                     jumpHintShown={props.jumpHintsShown === true}
                     jumpSlot={props.jumpSlotFor?.(current().id)}
-                    muted={current().muted === true}
                     onClick={() => props.onOpenBuffer(current())}
                     onClose={props.closeHandlerFor?.(current())}
                     onFocus={() => props.onFocus(current().id)}
