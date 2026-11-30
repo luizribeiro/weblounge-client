@@ -44,6 +44,10 @@ use tokio::sync::mpsc;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 use std::rc::Rc;
 
+pub use notify::{
+    ConversationNotify, NotifyChange, NotifyConversation, NotifyException, NotifyLevel,
+    NotifyRules, NotifySaveState, NotifySource,
+};
 pub use settings::{AppSetting, AppSettings, Density, SettingChange, Settings, ThemePreference};
 
 pub use protocol::{

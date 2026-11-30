@@ -230,6 +230,12 @@ export const messages = {
   "engine.nick_not_found": "{nick} isn't on this network.",
   "engine.nick_not_in_channel": "{nick} isn't in {target}.",
   "engine.not_in_channel": "You're not in {target}.",
+  "engine.notify_conversation_required":
+    "Only channels and direct messages can be muted.",
+  "engine.notify_direct_level": "Direct messages only have Mute.",
+  "engine.notify_rules_full":
+    "Too many exceptions on this network. Reset one first.",
+  "engine.notify_rules_newer_format": "Set by a newer weblounge.",
   "engine.offline": "That command needs a connection.",
   "engine.read_marker_invalid":
     "That read position isn't available on this server.",

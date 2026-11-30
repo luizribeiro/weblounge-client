@@ -6,3 +6,9 @@
 pub(crate) mod device;
 #[allow(dead_code, reason = "the runtime detects the source in a later commit")]
 mod source;
+mod view;
+
+pub use view::{
+    ConversationNotify, NotifyChange, NotifyConversation, NotifyException, NotifyLevel,
+    NotifyRules, NotifySaveState, NotifySource,
+};
