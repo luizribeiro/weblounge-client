@@ -82,7 +82,7 @@ Status: draft. This merges five research passes: terminal clients, GUI clients, 
 | away | — | Text? | With text: sets away. Without text: clears it (irssi, WeeChat, mIRC behavior). `-all` applies to every network. | `Client::set_away`, `Client::clear_away`; `Feature::PreAway` for backgrounded mobile | M3 | S, P, N (status picker) | anyone | no |
 | back | — | — | Clears away (irssi/HexChat). | `Client::clear_away` | M3 | S | anyone | no |
 | setname | realname | Text | Changes your realname (display name) live. | `Client::set_realname`; `Feature::SetName` | M5 | S, P (also a Settings > Profile field) | anyone | no |
-| notify | monitor, watch | NickList | Adds nicks to the presence list ("Notify when online"). `-del` (alias `unnotify`) removes them. | `Client::monitor().add` / `.remove`; `Feature::Monitor`; extended-monitor for away and account; respect the server's limit | M5 | S, P, U ("Notify when online") | anyone | no |
+| monitor | watch | NickList | Adds nicks to the presence list ("Notify when online"). `-del` (alias `unmonitor`) removes them. | `Client::monitor().add` / `.remove`; `Feature::Monitor`; extended-monitor for away and account; respect the server's limit | M5 | S, P, U ("Notify when online") | anyone | no |
 | accept | — | NickList | Ergo caller-ID (`+g`): allows DMs from these users. `-nick` revokes. | gap: raw `ACCEPT`; gated on `CALLERID` ISUPPORT | Later | S, U ("Allow DMs") | anyone | no |
 
 ## Moderation (ops)
@@ -206,7 +206,7 @@ These commands are visible only on a soju connection (`Feature::Bouncer`, **unst
 | dehighlight | dehilight | Text \| Integer | Removes a highlight keyword. | client-only | M5 | S | anyone | no |
 | mute | — | Target? | Mutes notifications for a buffer (the Slack/Discord meaning, as in The Lounge). A quiet on a user is `/quiet`. | client-only (+ push filter) | M5 | S, P, C ("Mute") | anyone | no |
 | unmute | — | Target? | Restores notifications. | client-only | M5 | S, C | anyone | no |
-| notify-level | — | Target?, Text (`all\|mentions\|none`) | Sets the buffer's notification level (WeeChat `/buffer notify`). | client-only | M5 | C ("Notifications ›") | anyone | no |
+| notify | — | Text (`every\|mentions\|nothing\|default`), Target? | Sets the buffer's notification level (WeeChat `/buffer notify`). | client-only | M5 | C ("Notifications ›") | anyone | no |
 | settings | set | Text? | Opens Settings. `/set key value` changes a setting with fuzzy key completion. | client-only | M5 | S, P | anyone | no |
 | reconnect | — | NetworkName? | Reconnects now, skipping backoff. | `Client::reconnect` | M3 | S, P, N ("Reconnect") | anyone | no |
 | disconnect | — | NetworkName?, Text? | Disconnects one network on this device only. With always-on, your presence stays. | `Client::quit` | M3 | S, P, N ("Disconnect") | anyone | menu |
@@ -273,7 +273,7 @@ Every item is a catalog entry. An item is hidden when its availability is unavai
 3. Mention → client-only (inserts `nick: ` into the composer)
 4. Copy nick → client-only
 5. Invite to channel… → `invite`
-6. Notify when online → `notify`
+6. Notify when online → `monitor`
 7. Ignore → `ignore` / `unignore`
 8. *Moderation* (shown only for ops): Make op / Remove op → `op`/`deop`; Give voice / Remove voice → `voice`/`devoice`; Mute in channel… → `quiet`; Kick… → `kick`; Ban… → `ban`; Kick and ban… → `kickban`; Make op permanently → `cs` AMODE (Later)
 9. *Oper* (shown only for opers): Network ban… → `uban`; Disconnect user… → `kill`
@@ -290,7 +290,7 @@ Every item is a catalog entry. An item is hidden when its availability is unavai
 **Channel menu** (sidebar row, buffer header; also used for DMs)
 1. Mark as read → `markread`
 2. Open in new pane → 14's `pane.open-buffer-right` (M2.5)
-3. Mute / Notifications ▸ → `mute`, `notify-level`
+3. Mute / Notifications ▸ → `mute`, `notify` (design 41)
 4. Edit topic → `topic`
 5. Invite people… → `invite`
 6. Members → `names`
