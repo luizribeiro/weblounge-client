@@ -8,8 +8,11 @@ pub(crate) mod device;
 mod edit;
 #[allow(dead_code, reason = "the runtime detects the source in a later commit")]
 mod source;
+#[allow(dead_code, reason = "the runtime saves rules in a later commit")]
+mod sync;
 mod view;
 
+use edit::Edit;
 pub use view::{
     ConversationNotify, NotifyChange, NotifyConversation, NotifyException, NotifyLevel,
     NotifyRules, NotifySaveState, NotifySource,
