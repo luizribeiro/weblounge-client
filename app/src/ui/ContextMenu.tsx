@@ -2,7 +2,7 @@ import {
   type Component,
   createEffect,
   createUniqueId,
-  For,
+  Index,
   onCleanup,
   Show,
 } from "solid-js";
@@ -125,16 +125,16 @@ export function ContextMenu(props: ContextMenuProps) {
             }}
             role="menu"
           >
-            <For each={sections()}>
+            <Index each={sections()}>
               {(section, index) => (
                 <>
-                  <Show when={index() > 0}>
+                  <Show when={index > 0}>
                     <hr class={styles.separator} />
                   </Show>
                   {menuSection(section, select)}
                 </>
               )}
-            </For>
+            </Index>
           </div>
         );
       }}
@@ -167,66 +167,77 @@ function placeOnInvoker(
 }
 
 function menuSection(
-  section: ContextMenuSection,
+  section: () => ContextMenuSection,
   select: (item: ContextMenuItem) => void,
 ) {
   const items = () => (
-    <For each={section.items}>
-      {(item) => menuItem(item, section.tone === "danger", select)}
-    </For>
+    <Index each={section().items}>
+      {(item) => menuItem(item, section().tone === "danger", select)}
+    </Index>
   );
-  const label = section.label;
-  if (label === undefined) return items();
-  const labelId = createUniqueId();
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a menu's groups are role="group"; a fieldset is a form control group
-    <div aria-labelledby={labelId} role="group">
-      <div aria-hidden="true" class={styles.groupLabel} id={labelId}>
-        {label}
-      </div>
-      {items()}
-    </div>
+    <Show fallback={items()} when={section().label}>
+      {(label) => {
+        const labelId = createUniqueId();
+        return (
+          // biome-ignore lint/a11y/useSemanticElements: a menu's groups are role="group"; a fieldset is a form control group
+          <div aria-labelledby={labelId} role="group">
+            <div aria-hidden="true" class={styles.groupLabel} id={labelId}>
+              {label()}
+            </div>
+            {items()}
+          </div>
+        );
+      }}
+    </Show>
   );
 }
 
+/** An item keeps its element while the menu's items update, so focus stays where it was. */
 function menuItem(
-  item: ContextMenuItem,
+  item: () => ContextMenuItem,
   danger: boolean,
   select: (item: ContextMenuItem) => void,
 ) {
   const shared = {
     class: `${styles.item} ${danger ? styles.danger : ""}`,
-    onClick: () => select(item),
+    onClick: () => select(item()),
     tabIndex: -1,
     type: "button",
   } as const;
   const content = () => (
     <>
-      <Show when={item.Icon} keyed>
+      <Show when={item().Icon} keyed>
         {(Icon) => <Icon class={styles.icon} />}
       </Show>
-      <span class={styles.label}>{item.label}</span>
-      <Show when={item.detail}>
-        <span class={styles.detail}>{item.detail}</span>
+      <span class={styles.label}>{item().label}</span>
+      <Show when={item().detail}>
+        {(detail) => <span class={styles.detail}>{detail()}</span>}
       </Show>
     </>
   );
-  const checked = item.checked;
-  if (checked === undefined)
-    return (
-      <button {...shared} role="menuitem">
+  return (
+    <Show
+      fallback={
+        <button {...shared} role="menuitem">
+          {content()}
+        </button>
+      }
+      when={item().checked !== undefined}
+    >
+      <button
+        {...shared}
+        aria-checked={item().checked === true}
+        role="menuitemradio"
+      >
+        <span class={styles.check}>
+          <Show when={item().checked}>
+            <CheckIcon class={styles.icon} />
+          </Show>
+        </span>
         {content()}
       </button>
-    );
-  return (
-    <button {...shared} aria-checked={checked} role="menuitemradio">
-      <span class={styles.check}>
-        <Show when={checked}>
-          <CheckIcon class={styles.icon} />
-        </Show>
-      </span>
-      {content()}
-    </button>
+    </Show>
   );
 }
 

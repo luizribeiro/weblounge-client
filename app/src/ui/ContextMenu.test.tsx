@@ -151,6 +151,38 @@ describe("ContextMenu", () => {
     expect(choose).toHaveBeenCalledOnce();
   });
 
+  it("keeps focus on an item while its menu's items are rebuilt", async () => {
+    const invoker = document.createElement("button");
+    document.body.append(invoker);
+    const [muted, setMuted] = createSignal(false);
+    render(() => (
+      <ContextMenu
+        label="Actions for #ops"
+        onDismiss={() => {}}
+        request={{ invoker, x: 0, y: 0 }}
+        sections={[
+          {
+            id: "actions",
+            items: [
+              {
+                id: "mute",
+                label: muted() ? "Unmute #ops" : "Mute #ops",
+                onSelect: vi.fn(),
+              },
+            ],
+          },
+        ]}
+      />
+    ));
+    const item = await screen.findByRole("menuitem", { name: "Mute #ops" });
+    await waitFor(() => expect(item).toHaveFocus());
+
+    setMuted(true);
+
+    expect(item).toHaveFocus();
+    expect(item).toHaveAccessibleName("Unmute #ops");
+  });
+
   it("keeps a menu opened near the right edge inside the viewport", async () => {
     const invoker = document.createElement("button");
     document.body.append(invoker);
