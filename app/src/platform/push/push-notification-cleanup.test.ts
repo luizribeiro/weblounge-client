@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { NotificationStream } from "./notification-stacking";
 import {
   closeNotificationsCoveredByMarkers,
   closeSupersededConversationNotifications,
@@ -109,6 +110,95 @@ describe("push notification cleanup", () => {
     expect(current.close).not.toHaveBeenCalled();
     expect(newer.close).not.toHaveBeenCalled();
     expect(other.close).not.toHaveBeenCalled();
+  });
+
+  it("closes only the current stream's older notifications in its conversation", async () => {
+    const olderChatter = inStream(
+      conversationNotification(tag, "older-chatter", "older-chatter-message"),
+      "chatter",
+    );
+    const mention = inStream(
+      conversationNotification(tag, "mention", "mention-message"),
+      "alert",
+    );
+    const preStackingMention = conversationNotification(
+      tag,
+      "pre-stacking",
+      "pre-stacking-message",
+    );
+    const current = inStream(
+      conversationNotification(tag, "current", "current-message"),
+      "chatter",
+    );
+
+    await closeSupersededConversationNotifications(
+      async () => [olderChatter, mention, preStackingMention, current],
+      tag,
+      currentIdentity("chatter"),
+      new Set(["current"]),
+    );
+
+    expect(olderChatter.close).toHaveBeenCalledOnce();
+    expect(mention.close).not.toHaveBeenCalled();
+    expect(preStackingMention.close).not.toHaveBeenCalled();
+    expect(current.close).not.toHaveBeenCalled();
+  });
+
+  it("lets a new alert replace a notification shown before stacking", async () => {
+    const preStacking = conversationNotification(
+      tag,
+      "pre-stacking",
+      "pre-stacking-message",
+    );
+    const chatter = inStream(
+      conversationNotification(tag, "chatter", "chatter-message"),
+      "chatter",
+    );
+    const current = inStream(
+      conversationNotification(tag, "current", "current-message"),
+      "alert",
+    );
+
+    await closeSupersededConversationNotifications(
+      async () => [preStacking, chatter, current],
+      tag,
+      currentIdentity("alert"),
+      new Set(["current"]),
+    );
+
+    expect(preStacking.close).toHaveBeenCalledOnce();
+    expect(chatter.close).not.toHaveBeenCalled();
+    expect(current.close).not.toHaveBeenCalled();
+  });
+
+  it("keeps a chatter fallback's replacement when a mention commits", async () => {
+    const chatterFallback = {
+      data: { fallbackId: "chatter", receiptId: "chatter" },
+      close: vi.fn(),
+    };
+    const chatterDetail = inStream(
+      {
+        data: {
+          conversationTag: tag,
+          fallbackId: "chatter",
+          messageId: "chatter-message",
+          messageTime: "2026-11-04T19:24:33.000Z",
+          receiptId: "chatter",
+        },
+        close: vi.fn(),
+      },
+      "chatter",
+    );
+
+    await closeSupersededConversationNotifications(
+      async () => [chatterFallback, chatterDetail],
+      tag,
+      currentIdentity("alert"),
+      new Set(["current"]),
+    );
+
+    expect(chatterFallback.close).not.toHaveBeenCalled();
+    expect(chatterDetail.close).not.toHaveBeenCalled();
   });
 
   it("closes a tag-less deadline fallback after its detail is visible", async () => {
@@ -227,12 +317,20 @@ function conversationNotification(
   };
 }
 
-function currentIdentity() {
+function currentIdentity(stream: NotificationStream = "alert") {
   return {
     receiptId: "current",
     messageId: "current-message",
     messageTime: "2026-11-04T19:24:34.000Z",
+    stream,
   };
+}
+
+function inStream<T extends { readonly data: object }>(
+  notification: T,
+  stream: NotificationStream,
+): T {
+  return { ...notification, data: { ...notification.data, stream } };
 }
 
 function deferred<T>(): {

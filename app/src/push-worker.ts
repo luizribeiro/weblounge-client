@@ -4,6 +4,10 @@ import {
   routeNotificationClick,
 } from "./platform/push/notification-routing";
 import {
+  dataStream,
+  type NotificationStream,
+} from "./platform/push/notification-stacking";
+import {
   DatabaseTimeoutError,
   notificationCountsKey,
   openPushDatabase,
@@ -159,6 +163,7 @@ type PushCommit =
       readonly route: StoredRoute;
       readonly pushed: PushedMessage | undefined;
       readonly tag: string | undefined;
+      readonly stream: NotificationStream;
       readonly receiptId: string;
     }
   | {
@@ -656,6 +661,7 @@ async function preparePushDelivery(
       route,
       pushed,
       tag: presentation.options.tag,
+      stream: dataStream(presentation.options.data),
       receiptId,
     },
   };
@@ -710,6 +716,7 @@ async function commitPushDelivery(commit: PushCommit): Promise<void> {
             receiptId: commit.receiptId,
             messageId: commit.pushed.msgid,
             messageTime: commit.pushed.time,
+            stream: commit.stream,
           },
           pendingReceipts,
         );

@@ -1,3 +1,4 @@
+import { dataStream, type NotificationStream } from "./notification-stacking";
 import { notificationDataIsRead } from "./push-notification-state";
 
 const notificationScanLimit = 64;
@@ -30,6 +31,7 @@ export interface CurrentConversationNotification {
   readonly receiptId: string;
   readonly messageId: string;
   readonly messageTime: string;
+  readonly stream: NotificationStream;
 }
 
 export async function closeNotificationsCoveredByMarkers(
@@ -83,6 +85,7 @@ export async function closeSupersededFallbackNotifications(
   }
 }
 
+/** Closes the older notifications of the current one's conversation and stream. */
 export async function closeSupersededConversationNotifications(
   notifications: () => Promise<readonly CloseableNotification[]>,
   conversationTag: string,
@@ -91,11 +94,14 @@ export async function closeSupersededConversationNotifications(
 ): Promise<void> {
   const candidates = await notificationSnapshot(notifications);
   const currentNotifications = await notificationSnapshot(notifications);
+  const inCurrentStream = (data: unknown) =>
+    dataStream(data) === currentNotification.stream;
   const relatedFallbacks = new Set(
     currentNotifications.flatMap((notification) => {
       const identity = conversationIdentity(notification.data);
       return identity?.conversationTag === conversationTag &&
-        identity.fallbackId !== undefined
+        identity.fallbackId !== undefined &&
+        inCurrentStream(notification.data)
         ? [identity.fallbackId]
         : [];
     }),
@@ -110,6 +116,8 @@ export async function closeSupersededConversationNotifications(
     if (
       identity === undefined ||
       !belongsToConversation(identity, conversationTag, relatedFallbacks) ||
+      (identity.conversationTag !== undefined &&
+        !inCurrentStream(candidate.data)) ||
       isProtectedReceipt(
         identity,
         currentNotification,
