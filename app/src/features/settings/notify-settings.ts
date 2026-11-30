@@ -104,18 +104,30 @@ export function exceptionRows(
   );
 }
 
-function saveNote(save: NotifySaveState): SettingNote | undefined {
+/** Why the rules shown aren't the stored ones, when they aren't. */
+export function saveProblem(
+  save: NotifySaveState,
+): EngineMessageKey | undefined {
   switch (save.state) {
     case "saved":
     case "saving":
       return undefined;
     case "failed":
-      return { text: t(save.message_key), tone: "error" };
+      return save.message_key;
     case "full":
-      return { text: t("engine.notify_rules_full"), tone: "error" };
+      return "engine.notify_rules_full";
     case "newer_format":
-      return { text: t("engine.notify_rules_newer_format"), tone: "neutral" };
+      return "engine.notify_rules_newer_format";
   }
+}
+
+function saveNote(save: NotifySaveState): SettingNote | undefined {
+  const problem = saveProblem(save);
+  if (problem === undefined) return undefined;
+  return {
+    text: t(problem),
+    tone: save.state === "newer_format" ? "neutral" : "error",
+  };
 }
 
 /** A refused change outranks the save state: it is the newer news. */
