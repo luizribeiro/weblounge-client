@@ -97,11 +97,13 @@ export function createMessageMenu(actions: {
     view: () => (
       <>
         <ContextMenu
-          destructiveItems={deleteItems(opened())}
-          items={items(opened())}
           label={t("message.actions")}
           onDismiss={() => setOpened(undefined)}
           request={opened()?.request}
+          sections={[
+            { id: "actions", items: items(opened()) },
+            { id: "delete", items: deleteItems(opened()), tone: "danger" },
+          ]}
         />
         <Show when={pending()} keyed>
           {(deletion) => (

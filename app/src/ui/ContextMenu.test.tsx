@@ -43,11 +43,20 @@ describe("ContextMenu", () => {
     document.body.append(invoker);
     render(() => (
       <ContextMenu
-        destructiveItems={[{ id: "close", label: "Close", onSelect: vi.fn() }]}
-        items={[{ id: "read", label: "Mark as read", onSelect: vi.fn() }]}
         label="Conversation actions"
         onDismiss={() => {}}
         request={{ invoker, x: 0, y: 0 }}
+        sections={[
+          {
+            id: "read",
+            items: [{ id: "read", label: "Mark as read", onSelect: vi.fn() }],
+          },
+          {
+            id: "close",
+            items: [{ id: "close", label: "Close", onSelect: vi.fn() }],
+            tone: "danger",
+          },
+        ]}
       />
     ));
 
@@ -59,13 +68,17 @@ describe("ContextMenu", () => {
     document.body.append(invoker);
     render(() => (
       <ContextMenu
-        destructiveItems={[
-          { id: "delete", label: "Delete", onSelect: vi.fn() },
-        ]}
-        items={[]}
         label="Message actions"
         onDismiss={() => {}}
         request={{ invoker, x: 0, y: 0 }}
+        sections={[
+          { id: "actions", items: [] },
+          {
+            id: "delete",
+            items: [{ id: "delete", label: "Delete", onSelect: vi.fn() }],
+            tone: "danger",
+          },
+        ]}
       />
     ));
 
@@ -87,10 +100,15 @@ describe("ContextMenu", () => {
     try {
       render(() => (
         <ContextMenu
-          items={[{ id: "read", label: "Mark as read", onSelect: vi.fn() }]}
           label="Actions"
           onDismiss={() => {}}
           request={{ invoker, x: window.innerWidth - 10, y: 10 }}
+          sections={[
+            {
+              id: "read",
+              items: [{ id: "read", label: "Mark as read", onSelect: vi.fn() }],
+            },
+          ]}
         />
       ));
 
@@ -122,13 +140,18 @@ function setup(first: () => void, second: () => void) {
   const [request, setRequest] = createSignal<ContextMenuRequest>();
   render(() => (
     <ContextMenu
-      items={[
-        { id: "first", label: "First", onSelect: first },
-        { id: "second", label: "Second", onSelect: second },
-      ]}
       label="Conversation actions"
       onDismiss={() => setRequest(undefined)}
       request={request()}
+      sections={[
+        {
+          id: "actions",
+          items: [
+            { id: "first", label: "First", onSelect: first },
+            { id: "second", label: "Second", onSelect: second },
+          ],
+        },
+      ]}
     />
   ));
   return {

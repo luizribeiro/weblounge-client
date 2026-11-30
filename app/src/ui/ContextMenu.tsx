@@ -11,11 +11,17 @@ export interface ContextMenuItem {
   readonly onSelect: () => void;
 }
 
+/** Items that belong together, separated from the menu's other sections by a rule. */
+export interface ContextMenuSection {
+  readonly id: string;
+  readonly items: readonly ContextMenuItem[];
+  readonly tone?: "danger" | undefined;
+}
+
 interface ContextMenuProps {
   readonly label: string;
   readonly request: ContextMenuRequest | undefined;
-  readonly items?: readonly ContextMenuItem[] | undefined;
-  readonly destructiveItems?: readonly ContextMenuItem[] | undefined;
+  readonly sections: readonly ContextMenuSection[];
   readonly onDismiss: () => void;
 }
 
@@ -51,10 +57,9 @@ export function ContextMenu(props: ContextMenuProps) {
     dismiss(true);
     item.onSelect();
   };
-  const items = () => [
-    ...(props.items ?? []),
-    ...(props.destructiveItems ?? []),
-  ];
+  const sections = () =>
+    props.sections.filter((section) => section.items.length > 0);
+  const items = () => sections().flatMap((section) => section.items);
   const move = (offset: -1 | 1) => {
     const items = menuItems(menu);
     if (items.length === 0) return;
@@ -103,17 +108,20 @@ export function ContextMenu(props: ContextMenuProps) {
             }}
             role="menu"
           >
-            <For each={props.items}>
-              {(item) => menuItem(item, false, select)}
+            <For each={sections()}>
+              {(section, index) => (
+                <>
+                  <Show when={index() > 0}>
+                    <hr class={styles.separator} />
+                  </Show>
+                  <For each={section.items}>
+                    {(item) =>
+                      menuItem(item, section.tone === "danger", select)
+                    }
+                  </For>
+                </>
+              )}
             </For>
-            <Show when={(props.destructiveItems?.length ?? 0) > 0}>
-              <Show when={(props.items?.length ?? 0) > 0}>
-                <hr class={styles.separator} />
-              </Show>
-              <For each={props.destructiveItems}>
-                {(item) => menuItem(item, true, select)}
-              </For>
-            </Show>
           </div>
         );
       }}

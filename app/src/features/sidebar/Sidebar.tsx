@@ -354,11 +354,13 @@ export function Sidebar(props: SidebarProps) {
       </nav>
 
       <ContextMenu
-        destructiveItems={menuItems(true)}
-        items={menuItems(false)}
         label={t("sidebar.context_menu", { title: menu()?.title ?? "" })}
         onDismiss={() => setMenu(undefined)}
         request={menu()?.request}
+        sections={[
+          { id: "actions", items: menuItems(false) },
+          { id: "leave", items: menuItems(true), tone: "danger" },
+        ]}
       />
       <Show when={props.closedConversation} keyed>
         {(closed) => (
