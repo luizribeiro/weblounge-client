@@ -506,6 +506,7 @@ export const messages = {
   "sidebar.presence.offline": "offline",
   "sidebar.unread": "{count} unread",
   "sidebar.unread_mentions": "{count} unread, including mentions",
+  "sidebar.unread_muted": "{count} unread, muted",
   "palette.close": "Close command palette",
   "palette.dialog": "Command palette",
   "palette.empty": "No matching commands.",

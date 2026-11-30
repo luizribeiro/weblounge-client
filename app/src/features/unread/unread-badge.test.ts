@@ -39,6 +39,15 @@ describe("unreadBadge", () => {
   ] as const)("derives %s", (_name, unread, mentions, expected) => {
     expect(unreadBadge({ mentions, unread })).toEqual(expected);
   });
+
+  it("marks a muted conversation's count quiet unless a mention notifies", () => {
+    expect(unreadBadge({ mentions: 0, unread: 4, quiet: true })).toEqual({
+      count: "4",
+      kind: "quiet",
+      label: "4 unread, muted",
+    });
+    expect(unreadBadge({ mentions: 1, unread: 4 })?.kind).toBe("mention");
+  });
 });
 
 describe("badgeCountLabel", () => {
