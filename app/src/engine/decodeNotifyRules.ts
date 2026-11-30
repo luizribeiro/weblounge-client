@@ -1,3 +1,4 @@
+import { NOTIFY_LEVELS } from "../notify/notify-levels";
 import { decodeArray, isOneOf, isRecord } from "./decode-primitives";
 import type { ConversationNotify } from "./generated/ConversationNotify";
 import { ENGINE_MESSAGE_KEYS } from "./generated/EngineMessageKeys";
@@ -7,12 +8,6 @@ import type { NotifyLevel } from "./generated/NotifyLevel";
 import type { NotifyOutcome } from "./generated/NotifyOutcome";
 import type { NotifyRules } from "./generated/NotifyRules";
 import type { NotifySaveState } from "./generated/NotifySaveState";
-
-export const NOTIFY_LEVELS: readonly NotifyLevel[] = [
-  "every",
-  "mentions",
-  "nothing",
-];
 
 export const NOTIFY_OUTCOMES: readonly NotifyOutcome[] = [
   "chatter",

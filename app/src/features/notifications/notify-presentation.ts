@@ -1,7 +1,10 @@
-import { NOTIFY_LEVELS } from "../../engine/decodeNotifyRules";
 import type { ConversationNotify } from "../../engine/generated/ConversationNotify";
 import type { NotifyLevel } from "../../engine/generated/NotifyLevel";
 import type { BufferProjection } from "../../engine/protocol";
+import {
+  conversationLevelLabel,
+  NOTIFY_LEVELS,
+} from "../../notify/notify-levels";
 import { t } from "../../strings";
 import type { ContextMenuItem } from "../../ui/ContextMenu";
 
@@ -35,14 +38,8 @@ export function notifyMark(
   return buffer.notify?.set === "mentions" ? "mentions" : undefined;
 }
 
-export function notifyStateLabel(state: NotifyState): string {
-  return state === "muted"
-    ? t("notify.state.muted")
-    : t(`notify.level.${state}`);
-}
-
 export function bellLabel(state: NotifyState): string {
-  return t("notify.bell", { state: notifyStateLabel(state) });
+  return t("notify.bell", { state: conversationLevelLabel(state) });
 }
 
 /** Default, naming the network's level, then each level, the channel's own one checked. */
@@ -54,13 +51,13 @@ export function levelMenuItems(
     {
       id: "notify.default",
       label: t("notify.default"),
-      detail: t(`notify.level.${notify.network}`),
+      detail: conversationLevelLabel(notify.network),
       checked: notify.set === null,
       onSelect: () => choose("default"),
     },
     ...NOTIFY_LEVELS.map((level) => ({
       id: `notify.${level}`,
-      label: t(`notify.level.${level}`),
+      label: conversationLevelLabel(level),
       checked: notify.set === level,
       onSelect: () => choose(level),
     })),
