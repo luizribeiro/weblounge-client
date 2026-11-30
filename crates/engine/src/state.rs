@@ -720,6 +720,10 @@ impl NetworkModel {
         self.network.id
     }
 
+    pub(crate) fn label(&self) -> &str {
+        &self.network.label
+    }
+
     pub(crate) const fn server_buffer_id(&self) -> BufferId {
         self.server_buffer_id
     }
@@ -2881,7 +2885,6 @@ impl NetworkModel {
     }
 
     /// Projects each conversation's rule and returns the shown buffers whose rule changed.
-    #[allow(dead_code, reason = "the runtime sets the rules in a later commit")]
     pub(crate) fn set_notify_rules(&mut self, rules: EffectiveRules) -> Vec<EngineToUi> {
         let mut changed = HashSet::new();
         for (id, buffer) in &mut self.buffers {

@@ -113,6 +113,8 @@ struct RunningNetwork {
     push: PushRegistration,
     typing: crate::typing::OutgoingTyping,
     parent_fetcher: ParentFetcher,
+    /// The network's notification rules, once the connection said where they live.
+    notify: Option<crate::notify::NetworkRules>,
 }
 
 /// Where a connection's reply-parent lookups go; tests that don't drive history have none.
@@ -1341,6 +1343,7 @@ impl Runtime {
             push: PushRegistration::default(),
             typing: crate::typing::OutgoingTyping::default(),
             parent_fetcher: self.parent_fetcher(&client, instance),
+            notify: None,
         });
         let output = finish_timeline_turn(state, output);
         if restored_push {
@@ -1436,6 +1439,7 @@ impl Runtime {
             push: PushRegistration::default(),
             typing: crate::typing::OutgoingTyping::default(),
             parent_fetcher: ParentFetcher::default(),
+            notify: None,
         });
         let output = finish_timeline_turn(state, output);
         if restored_push {
@@ -2713,6 +2717,7 @@ fn attach_shell(running: &mut RunningNetwork, command_id: String) -> Vec<EngineT
             state,
         });
     }
+    output.extend(notify::publish(running));
     output.push(EngineToUi::CommandResult { id: command_id });
     output
 }
@@ -4885,6 +4890,7 @@ fn process_event_at(
     };
     let mut output = Vec::new();
     let peer_facts_may_change = crate::direct_peer::may_change(&event);
+    let rules_event = notify::RulesEvent::of(&event);
     let membership_grew = crate::members::channels_gaining_members(&event, &snapshot);
     let departed = crate::peer_pin::departures(&event, event_state);
     running
@@ -4916,6 +4922,9 @@ fn process_event_at(
         effects.flush_sends,
         effects.read_flush,
     );
+    if let Some(rules_event) = rules_event {
+        notify::handle(&shared_state, outbound, instance, rules_event);
+    }
     effects.history_fetches
 }
 
@@ -6782,6 +6791,7 @@ fn spawn_task(future: impl std::future::Future<Output = ()> + Send + 'static) {
 
 mod away_check;
 mod gap_fill;
+mod notify;
 
 use gap_fill::{catch_up_gap_fill, spawn_gap_fill};
 
@@ -6798,6 +6808,7 @@ mod tests {
     mod gap_fill;
     mod history_integrity;
     mod mentions;
+    mod notify;
     mod redaction;
     mod server_buffer;
     mod split_send;
@@ -9512,6 +9523,7 @@ async fn delay(duration: Duration) {
                     push: PushRegistration::default(),
                     typing: crate::typing::OutgoingTyping::default(),
                     parent_fetcher: super::ParentFetcher::default(),
+                    notify: None,
                     client,
                     model: NetworkModel::new(
                         NetworkId(1),
@@ -9611,6 +9623,7 @@ async fn delay(duration: Duration) {
                     push: PushRegistration::default(),
                     typing: crate::typing::OutgoingTyping::default(),
                     parent_fetcher: super::ParentFetcher::default(),
+                    notify: None,
                     client,
                     model: NetworkModel::new(
                         NetworkId(1),
@@ -10033,6 +10046,7 @@ async fn delay(duration: Duration) {
                 push: PushRegistration::default(),
                 typing: crate::typing::OutgoingTyping::default(),
                 parent_fetcher: super::ParentFetcher::default(),
+                notify: None,
                 client,
                 model,
             }))),
@@ -10419,6 +10433,7 @@ async fn delay(duration: Duration) {
             push: PushRegistration::default(),
             typing: crate::typing::OutgoingTyping::default(),
             parent_fetcher: super::ParentFetcher::default(),
+            notify: None,
         }
     }
 
@@ -14664,10 +14679,16 @@ async fn delay(duration: Duration) {
                     })
                     .is_empty()
             );
-            let resolved = tokio::time::timeout(Duration::from_secs(1), receiver.recv())
-                .await
-                .expect("resolution completes")
-                .expect("runtime event");
+            let resolved = tokio::time::timeout(Duration::from_secs(1), async {
+                loop {
+                    let event = receiver.recv().await.expect("runtime event");
+                    if matches!(event, EngineToUi::UploadResolved { .. }) {
+                        return event;
+                    }
+                }
+            })
+            .await
+            .expect("resolution completes");
             assert_eq!(
                 resolved,
                 EngineToUi::UploadResolved {
