@@ -9,21 +9,20 @@ pub fn mentions_self(text: &str, folded_name: &str) -> bool {
         return false;
     }
     let text = to_lower(text);
-    // Like Ergo, each search after a miss sees only the text past it, so a match right after
-    // a miss starts at a boundary: "lulu" mentions "lu".
-    let mut rest = text.as_str();
-    while let Some(start) = rest.find(folded_name) {
-        let before = &rest[..start];
-        let after = &rest[start + folded_name.len()..];
-        if is_word_boundary(before.chars().next_back())
+    occurrences(&text, folded_name).any(|start| {
+        let before = &text[..start];
+        let after = &text[start + folded_name.len()..];
+        is_word_boundary(before.chars().next_back())
             && is_word_boundary(after.chars().next())
             && !ends_in_url(before)
-        {
-            return true;
-        }
-        rest = after;
-    }
-    false
+    })
+}
+
+/// Where `name` starts in `text`, overlapping occurrences included.
+fn occurrences<'a>(text: &'a str, name: &'a str) -> impl Iterator<Item = usize> + 'a {
+    text.char_indices()
+        .map(|(start, _)| start)
+        .filter(move |&start| text[start..].starts_with(name))
 }
 
 /// Go's `strings.ToLower`: each character's simple lowercase mapping.

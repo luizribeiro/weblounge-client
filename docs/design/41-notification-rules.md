@@ -323,7 +323,7 @@ whose server doesn't enforce these rules, Android APK (F18) and Mac push (F41).
 ## Testing
 
 - **Shared fixture**, owned by Ergo: `irc/notifyrules/testdata/cases.json` in `luizribeiro/ergo`
-  (schema in `README.md` beside it), pinned at `890bed14`. This repo keeps verbatim copies of
+  (schema in `README.md` beside it), pinned at `131ef8e3`. This repo keeps verbatim copies of
   both in `crates/notify-rules/tests/fixtures/`; the flake check `notify-rules-fixture` fetches
   the pinned files and fails when a copy differs. Versioned, cases as data: decode,
   canonical encode, `decide` and `mentions_self` cases, including unknown fields, unknown

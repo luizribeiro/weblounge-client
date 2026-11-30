@@ -18,10 +18,17 @@ fn a_final_capital_sigma_matches_a_medial_sigma() {
 }
 
 #[test]
-fn a_match_right_after_a_miss_counts_as_ergo_does() {
-    assert!(mentions_self("lulu", "lu"));
-    assert!(mentions_self("see https://x/lulu", "lu"));
-    assert!(!mentions_self("lulux", "lu"));
+fn overlapping_occurrences_are_each_judged_by_their_neighbours() {
+    assert!(mentions_self("x^^^", "^^"));
+    assert!(!mentions_self("aaa", "aa"));
+    assert!(mentions_self("aaa aa", "aa"));
+}
+
+#[test]
+fn a_name_repeated_inside_a_url_is_no_mention() {
+    assert!(!mentions_self("see https://x/lu/lu", "lu"));
+    assert!(!mentions_self("see https://x/lulu", "lu"));
+    assert!(mentions_self("https://x/lu/lu lu", "lu"));
 }
 
 #[test]

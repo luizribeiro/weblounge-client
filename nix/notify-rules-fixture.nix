@@ -1,14 +1,14 @@
 # Ergo's irc/notifyrules owns the notification-rules fixture; our copy must match it at the pinned commit.
 { pkgs }:
 let
-  rev = "890bed14e9b19a41f5a438258fe77c5e06923daf";
+  rev = "131ef8e37dc8e21bd31317cbc922054e21233098";
   pinned =
     name: hash:
     pkgs.fetchurl {
       url = "https://raw.githubusercontent.com/luizribeiro/ergo/${rev}/irc/notifyrules/testdata/${name}";
       inherit hash;
     };
-  cases = pinned "cases.json" "sha256-uMom1HBuQ/twzYRXmabV38JuHVFyRdpiAIdZqV4uN80=";
+  cases = pinned "cases.json" "sha256-Z3fl1GdhMoGJ30FzpfPKrDksPKOhTrIhcjKReFu8+xM=";
   readme = pinned "README.md" "sha256-4Mb3dazt0otnppcfHwoBIQeM82v/4KVt9CUl3sat0l0=";
   copies = ../crates/notify-rules/tests/fixtures;
 in
