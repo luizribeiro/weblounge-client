@@ -32,6 +32,7 @@ export default defineConfig({
         "**/replies-phone-screenshots.spec.ts",
         "**/settings-phone.spec.ts",
         "**/notify-settings-phone.spec.ts",
+        "**/notify-phone.spec.ts",
         "**/account-settings-phone.spec.ts",
         "**/mobile-push-budget.spec.ts",
         "**/ios-app.spec.ts",
@@ -62,6 +63,16 @@ export default defineConfig({
     {
       name: "android-account-phone",
       testMatch: "**/account-settings-phone.spec.ts",
+      use: { ...devices["Pixel 7"], browserName: "chromium" },
+    },
+    {
+      name: "webkit-notify-phone",
+      testMatch: "**/notify-phone.spec.ts",
+      use: { ...devices["iPhone 16 Pro"], browserName: "webkit" },
+    },
+    {
+      name: "android-notify-phone",
+      testMatch: "**/notify-phone.spec.ts",
       use: { ...devices["Pixel 7"], browserName: "chromium" },
     },
     {
