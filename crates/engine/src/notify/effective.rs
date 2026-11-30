@@ -62,9 +62,11 @@ impl EffectiveRules {
         };
         let rule = self.rules.conversation(name);
         let set = rule.and_then(ConversationRule::level).filter(|_| channel);
+        let network = self.network_level();
         ConversationNotify {
-            effective: NotifyLevel::from(set.unwrap_or_else(|| self.network_level())),
+            effective: NotifyLevel::from(set.unwrap_or(network)),
             set: set.map(NotifyLevel::from),
+            network: NotifyLevel::from(network),
             muted: rule.is_some_and(ConversationRule::muted),
         }
     }
@@ -88,10 +90,16 @@ mod tests {
         NameKey::Direct(papo_testing::nick(CASEMAPPING, nick))
     }
 
-    fn notify(effective: NotifyLevel, set: Option<NotifyLevel>, muted: bool) -> ConversationNotify {
+    fn notify(
+        effective: NotifyLevel,
+        set: Option<NotifyLevel>,
+        network: NotifyLevel,
+        muted: bool,
+    ) -> ConversationNotify {
         ConversationNotify {
             effective,
             set,
+            network,
             muted,
         }
     }
@@ -102,15 +110,20 @@ mod tests {
 
         assert_eq!(
             rules.conversation(&channel("#OPS")),
-            notify(NotifyLevel::Every, Some(NotifyLevel::Every), false)
+            notify(
+                NotifyLevel::Every,
+                Some(NotifyLevel::Every),
+                NotifyLevel::Nothing,
+                false
+            )
         );
         assert_eq!(
             rules.conversation(&channel("#random")),
-            notify(NotifyLevel::Nothing, None, true)
+            notify(NotifyLevel::Nothing, None, NotifyLevel::Nothing, true)
         );
         assert_eq!(
             EffectiveRules::new(decode(""), Level::Every).conversation(&channel("#lobby")),
-            notify(NotifyLevel::Every, None, false)
+            notify(NotifyLevel::Every, None, NotifyLevel::Every, false)
         );
     }
 
@@ -120,7 +133,7 @@ mod tests {
 
         assert_eq!(
             rules.conversation(&direct("Bender")),
-            notify(NotifyLevel::Mentions, None, true)
+            notify(NotifyLevel::Mentions, None, NotifyLevel::Mentions, true)
         );
     }
 }

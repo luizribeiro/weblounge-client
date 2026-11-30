@@ -6150,6 +6150,7 @@ mod tests {
             Some(crate::ConversationNotify {
                 effective,
                 set: None,
+                network: effective,
                 muted,
             })
         };

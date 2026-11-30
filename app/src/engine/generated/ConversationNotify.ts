@@ -14,6 +14,10 @@ effective: NotifyLevel,
  */
 set: NotifyLevel | null,
 /**
+ * The network's level, which applies while it has none of its own.
+ */
+network: NotifyLevel,
+/**
  * Whether it is muted. With `set`, whether it is an exception.
  */
 muted: boolean, };

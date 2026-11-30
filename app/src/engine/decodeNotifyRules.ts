@@ -27,11 +27,17 @@ export function decodeConversationNotify(
     !isRecord(value) ||
     !isOneOf(value.effective, NOTIFY_LEVELS) ||
     !isNullableLevel(value.set) ||
+    !isOneOf(value.network, NOTIFY_LEVELS) ||
     typeof value.muted !== "boolean"
   ) {
     return undefined;
   }
-  return { effective: value.effective, set: value.set, muted: value.muted };
+  return {
+    effective: value.effective,
+    set: value.set,
+    network: value.network,
+    muted: value.muted,
+  };
 }
 
 export function decodeNotifyRules(value: unknown): NotifyRules | undefined {

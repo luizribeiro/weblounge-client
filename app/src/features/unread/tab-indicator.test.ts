@@ -110,7 +110,12 @@ describe("hasUnreadConversation", () => {
   });
 
   it("ignores muted conversations", () => {
-    const muted = { effective: "every", set: null, muted: true } as const;
+    const muted = {
+      effective: "every",
+      set: null,
+      network: "every",
+      muted: true,
+    } as const;
     expect(
       hasUnreadConversation([
         { kind: "channel", unread: 9, notify: muted },

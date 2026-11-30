@@ -7,8 +7,8 @@ import {
 describe("decodeConversationNotify", () => {
   it("accepts a conversation's rule with or without its own level", () => {
     for (const notify of [
-      { effective: "every", set: "every", muted: false },
-      { effective: "mentions", set: null, muted: true },
+      { effective: "every", set: "every", network: "nothing", muted: false },
+      { effective: "mentions", set: null, network: "mentions", muted: true },
     ]) {
       expect(decodeConversationNotify(notify)).toEqual(notify);
     }
@@ -17,10 +17,11 @@ describe("decodeConversationNotify", () => {
   it("rejects malformed rules", () => {
     for (const value of [
       null,
-      { effective: "all", set: null, muted: false },
-      { effective: "every", muted: false },
-      { effective: "every", set: "some", muted: false },
-      { effective: "every", set: null, muted: "yes" },
+      { effective: "all", set: null, network: "every", muted: false },
+      { effective: "every", network: "every", muted: false },
+      { effective: "every", set: "some", network: "every", muted: false },
+      { effective: "every", set: null, muted: false },
+      { effective: "every", set: null, network: "every", muted: "yes" },
     ]) {
       expect(decodeConversationNotify(value)).toBeUndefined();
     }

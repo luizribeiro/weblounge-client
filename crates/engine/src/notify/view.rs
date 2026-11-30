@@ -123,6 +123,8 @@ pub struct ConversationNotify {
     pub effective: NotifyLevel,
     /// Its own level; always absent for a direct message, which only has mute.
     pub set: Option<NotifyLevel>,
+    /// The network's level, which applies while it has none of its own.
+    pub network: NotifyLevel,
     /// Whether it is muted. With `set`, whether it is an exception.
     pub muted: bool,
 }
