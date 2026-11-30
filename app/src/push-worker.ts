@@ -111,6 +111,7 @@ interface StoredRoute {
   readonly networkId: number;
   readonly networkLabel: string;
   readonly nickname: string;
+  readonly account?: string;
   readonly vapid: string;
   readonly routeId: string;
   readonly deviceId?: string;

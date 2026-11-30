@@ -15,6 +15,7 @@ const time = "2026-11-03T12:34:56.789Z";
 const route: PushNotificationRoute = {
   networkLabel: "Lounge",
   nickname: "weblounge",
+  account: "weblounge",
   privateKeyPkcs8: new Uint8Array([48, 129, 135, 2, 1, 0]),
   auth: "BTBZMqHH6r4Tts7J_aSIgg",
 };
@@ -63,6 +64,7 @@ describe("preparePushNotification", () => {
         130,
       ]),
       "Lounge",
+      "weblounge",
       "weblounge",
     );
   });

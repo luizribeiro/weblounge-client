@@ -8,6 +8,8 @@ import type {
 export interface PushNotificationRoute {
   readonly networkLabel: string;
   readonly nickname: string;
+  /** The casefolded account, which mentions the user like the nick does. */
+  readonly account?: string;
   readonly privateKeyPkcs8: Uint8Array<ArrayBuffer>;
   readonly auth: string;
 }
@@ -81,6 +83,7 @@ export async function preparePushNotification(
         decodeBase64Url(route.auth),
         route.networkLabel,
         route.nickname,
+        route.account,
       ),
     ),
   );

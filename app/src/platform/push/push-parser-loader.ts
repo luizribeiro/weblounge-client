@@ -5,6 +5,7 @@ export interface PushPayloadParser {
     auth: Uint8Array,
     networkLabel: string,
     nickname: string,
+    account: string | undefined,
   ): string;
   counted_notification_body(
     body: string,
