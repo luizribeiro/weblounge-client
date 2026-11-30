@@ -329,6 +329,42 @@ trusts server storage only with this token, which therefore also promises privac
 - Unverified: whether the iPhone home-screen web app honours a silent replacement. If it doesn't,
   every chatter line there sounds, and mute is the answer. Device check V8.
 
+### Stacking settled in step 11
+
+- **One rule, three copies kept equal.** `notify-rules` owns `QUIET_SPELL`, `Stream` and
+  `sounds`; the iOS extension calls it through `weblounge_chatter_sounds`. The page and the service
+  worker share a TypeScript copy (`app/src/platform/push/notification-stacking.ts`) whose test runs
+  the same cases as the crate's, `fixtures/notify/stacking.json`.
+- **Quiet spell.** A chatter line sounds unless its conversation still shows chatter whose line is
+  less than 5 minutes older, by server times. "Still shows" is what the platform lists: the
+  worker's `getNotifications()`, the page's open notifications (`onclose` forgets a dismissed
+  one) and the extension's delivered notifications, so a read or dismissed stack sounds again. A
+  scan that fails sounds.
+- **Push path.** `push-payload` marks a pushed line chatter when it is in a channel and
+  `mentions_self` finds neither the route's nick (lowercased) nor its account; DMs, mentions and
+  invites alert. The iOS route record has no account, so the extension matches the nick, which
+  production's mandatory always-on makes the account.
+- **Tags and counts.** Notification data carries `stream`; one shown before stacking reads as an
+  alert. Alerts keep `<label>/<buffer>`, so design 23's per-conversation collapse is unchanged;
+  chatter uses `<label>/<buffer> chatter` (IRC names have no spaces). The worker's superseded
+  cleanup closes only the current stream's older notifications. Counts stay per conversation, so
+  a mention's suffix counts the chatter before it.
+- **Web.** A sounding notification sets `renotify` (a same-tag replacement alerts only with it)
+  and a quiet one `silent`; the spec forbids both together
+  (https://notifications.spec.whatwg.org/#show-steps). Chrome honours tag, `renotify` and
+  `silent`. Firefox replaces by tag but has no `renotify`; `silent` since 132. Safari has no tag
+  replacement (https://webkit.org/b/258922, so the worker closes the older one itself, design 23)
+  and no `renotify`; `silent` since 16.6 on the Mac, and MDN lists none on iOS, although WebKit has
+  handed `silent` to the system since 263184@main (https://webkit.org/b/254562). Device check V8.
+- **iOS app.** The extension can't drop a push (design 23 fact 4) but may change the content
+  before it shows: a quiet line gets no sound and `interruptionLevel = .passive` (added to
+  Notification Center without lighting the screen). It removes the conversation's earlier
+  delivered chatter with `removeDeliveredNotifications`, as it already does for re-deliveries.
+  `threadIdentifier` stays the conversation, so a channel's chatter and mentions group together.
+- **Mac app.** Its `Notification` shim ignores `silent` and posts without a sound, so stacking
+  there only replaces by tag, and each replacement may show its banner again (unchecked).
+- The push parser's wasm budget rose from 160 to 208 KiB for `mentions_self`'s Unicode tables.
+
 ## UI surfaces
 
 Drawn in `docs/reference/notification-settings.html`; follow it.
