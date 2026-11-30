@@ -83,6 +83,7 @@
             ./Cargo.lock
             ./Cargo.toml
             ./crates
+            ./fixtures/notify
             ./fixtures/read-state
             ./fixtures/timeline
           ];
@@ -94,6 +95,7 @@
             ./Cargo.toml
             ./app/src
             ./crates
+            ./fixtures/notify
             ./fixtures/read-state
             ./fixtures/timeline
           ];

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "quiet_spell_ms": 300000,
+  "cases": [
+    {
+      "name": "the first chatter line sounds",
+      "stream": "chatter",
+      "line_ms": 1764500000000,
+      "shown_chatter_ms": null,
+      "sounds": true
+    },
+    {
+      "name": "chatter a minute after the shown chatter is silent",
+      "stream": "chatter",
+      "line_ms": 1764500060000,
+      "shown_chatter_ms": 1764500000000,
+      "sounds": false
+    },
+    {
+      "name": "chatter just inside the quiet spell is silent",
+      "stream": "chatter",
+      "line_ms": 1764500299999,
+      "shown_chatter_ms": 1764500000000,
+      "sounds": false
+    },
+    {
+      "name": "chatter a full quiet spell after the shown chatter sounds",
+      "stream": "chatter",
+      "line_ms": 1764500300000,
+      "shown_chatter_ms": 1764500000000,
+      "sounds": true
+    },
+    {
+      "name": "chatter older than the shown chatter is silent",
+      "stream": "chatter",
+      "line_ms": 1764499990000,
+      "shown_chatter_ms": 1764500000000,
+      "sounds": false
+    },
+    {
+      "name": "an alert sounds while chatter is shown",
+      "stream": "alert",
+      "line_ms": 1764500010000,
+      "shown_chatter_ms": 1764500000000,
+      "sounds": true
+    },
+    {
+      "name": "an alert sounds with nothing shown",
+      "stream": "alert",
+      "line_ms": 1764500000000,
+      "shown_chatter_ms": null,
+      "sounds": true
+    }
+  ]
+}
