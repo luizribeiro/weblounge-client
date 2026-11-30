@@ -1,18 +1,24 @@
 import {
+  type Component,
   createEffect,
   createSignal,
+  For,
   type JSX,
   onCleanup,
   Show,
 } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import type { BufferProjection } from "../../engine/protocol";
 import { nickColor } from "../../features/conversation/nick-color";
 import { unreadBadge } from "../../features/unread/unread-badge";
 import { claimHorizontalTouchMove } from "../../platform/touch-move-lock";
-import { t } from "../../strings";
+import { type MessageKey, t } from "../../strings";
 import { formatTime } from "../../ui/format-time";
 import { AtIcon } from "../../ui/icons/AtIcon";
 import { BellOffIcon } from "../../ui/icons/BellOffIcon";
+import { CloseIcon } from "../../ui/icons/CloseIcon";
+import { LeaveIcon } from "../../ui/icons/LeaveIcon";
+import { ReadIcon } from "../../ui/icons/ReadIcon";
 import { Line } from "../../ui/Line";
 import { longPressMilliseconds } from "../../ui/long-press";
 import { PresenceMark } from "../../ui/PresenceMark";
@@ -21,6 +27,7 @@ import {
   recentPointerSamples,
   releaseVelocityX,
 } from "../../ui/release-velocity";
+import { type ChatSwipeAction, chatSwipeActions } from "./chat-actions";
 import styles from "./MobileChatRow.module.css";
 import { chatRowLabel, rowNotifyMark } from "./mobile-notify";
 import {
@@ -62,7 +69,12 @@ export function MobileChatRow(props: MobileChatRowProps) {
   const [offset, setOffset] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
   const [revealed, setRevealed] = createSignal(false);
-  const revealWidth = () => mobileRowRevealWidth(2);
+  const actions = () => chatSwipeActions(props.buffer);
+  const revealWidth = () => mobileRowRevealWidth(actions().length);
+  const runAction = (action: ChatSwipeAction) => {
+    if (action === "read") props.onMarkRead?.();
+    else props.onRequestClose?.();
+  };
   const clearLongPress = () => {
     if (longPressTimer !== undefined) window.clearTimeout(longPressTimer);
     longPressTimer = undefined;
@@ -191,32 +203,25 @@ export function MobileChatRow(props: MobileChatRowProps) {
         data-mobile-row-actions="true"
         inert={!revealed()}
       >
-        <button
-          class={styles.readAction}
-          onClick={() => {
-            settle("reset");
-            props.onMarkRead?.();
-          }}
-          type="button"
-        >
-          <span aria-hidden="true">✓</span>
-          {t("mobile.action.read")}
-        </button>
-        <button
-          class={styles.closeAction}
-          onClick={() => {
-            settle("reset");
-            props.onRequestClose?.();
-          }}
-          type="button"
-        >
-          <span aria-hidden="true">
-            {props.buffer.kind === "channel" ? "↤" : "×"}
-          </span>
-          {props.buffer.kind === "channel"
-            ? t("mobile.action.leave")
-            : t("mobile.action.close")}
-        </button>
+        <For each={actions()}>
+          {(action) => (
+            <button
+              class={actionClass[action]}
+              data-swipe-action={action}
+              onClick={() => {
+                settle("reset");
+                runAction(action);
+              }}
+              type="button"
+            >
+              <Dynamic
+                class={styles.actionIcon}
+                component={actionIcons[action]}
+              />
+              {t(actionLabels[action])}
+            </button>
+          )}
+        </For>
       </span>
       <button
         aria-haspopup="dialog"
@@ -314,6 +319,27 @@ export function MobileChatRow(props: MobileChatRowProps) {
     </div>
   );
 }
+
+const actionLabels = {
+  read: "mobile.action.read",
+  leave: "mobile.action.leave",
+  close: "mobile.action.close",
+} as const satisfies Record<ChatSwipeAction, MessageKey>;
+
+const actionIcons = {
+  read: ReadIcon,
+  leave: LeaveIcon,
+  close: CloseIcon,
+} as const satisfies Record<
+  ChatSwipeAction,
+  Component<{ readonly class?: string | undefined }>
+>;
+
+const actionClass: Readonly<Record<ChatSwipeAction, string | undefined>> = {
+  read: styles.readAction,
+  leave: styles.closeAction,
+  close: styles.closeAction,
+};
 
 const badgeKindClass = {
   mention: styles.mention,
