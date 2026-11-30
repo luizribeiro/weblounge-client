@@ -1,0 +1,89 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 20px;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6px;
+}
+
+.choice,
+.mute {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--wl-color-border);
+  display: flex;
+  gap: 10px;
+  min-height: 44px;
+  padding: 11px 16px;
+  user-select: none;
+}
+
+.choice:has(input:disabled) {
+  color: var(--wl-color-muted);
+}
+
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--wl-color-focus-ring);
+  outline-offset: -2px;
+}
+
+.check {
+  color: var(--wl-color-accent);
+  fill: none;
+  flex: 0 0 16px;
+  height: 16px;
+  margin-top: 2px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+  visibility: hidden;
+  width: 16px;
+}
+
+.choice:has(input:checked) .check {
+  visibility: visible;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.text small {
+  color: var(--wl-color-muted);
+  font-size: 12px;
+}
+
+.section {
+  padding-inline: 16px;
+}
+
+.mute {
+  align-items: center;
+}
+
+.note {
+  color: var(--wl-color-muted);
+  font-size: 12px;
+  margin: 0;
+  padding: 10px 16px 0;
+}
+
+.status {
+  padding: 10px 16px 0;
+}

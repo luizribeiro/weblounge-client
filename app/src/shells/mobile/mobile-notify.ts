@@ -1,3 +1,4 @@
+import type { NotifyLevel } from "../../engine/generated/NotifyLevel";
 import type { BufferProjection } from "../../engine/protocol";
 import type { UnreadBadge } from "../../features/unread/unread-badge";
 import { t } from "../../strings";
@@ -28,4 +29,9 @@ export function chatRowLabel(
         title: badged,
         badge: t(`sidebar.notify_mark.${mark}`),
       });
+}
+
+/** A channel's own level, or Default while it follows its network. */
+export function notifyChoiceLabel(level: NotifyLevel | null): string {
+  return level === null ? t("notify.default") : t(`notify.level.${level}`);
 }
