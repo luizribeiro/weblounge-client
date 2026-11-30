@@ -23,7 +23,11 @@ import { t, translate } from "../../strings";
 import { ChairMark } from "../../ui/ChairMark";
 import { ConfirmationDialog } from "../../ui/ConfirmationDialog";
 import { ConnectionErrorStrip } from "../../ui/ConnectionErrorStrip";
-import { ContextMenu, type ContextMenuItem } from "../../ui/ContextMenu";
+import {
+  ContextMenu,
+  type ContextMenuItem,
+  type ContextMenuSection,
+} from "../../ui/ContextMenu";
 import {
   connectionSweepAtRest,
   createConnectionProgress,
@@ -36,6 +40,7 @@ import {
   NotificationPrompt,
   type NotificationPromptControls,
 } from "../notifications/NotificationPrompt";
+import { levelSection, notifyActionIcon } from "../notifications/notify-menu";
 import { createModifierHold } from "./modifier-hold";
 import { NetworkSection, type SidebarBuffer } from "./NetworkSection";
 import styles from "./Sidebar.module.css";
@@ -207,8 +212,15 @@ export function Sidebar(props: SidebarProps) {
       .map((entry) => ({
         id: entry.id,
         label: entry.title,
+        Icon: notifyActionIcon(entry.id),
         onSelect: () => selectMenuEntry(entry, current),
       }));
+  };
+  const notifySection = (): ContextMenuSection => {
+    const current = menu();
+    return current === undefined
+      ? { id: "notify-level", items: [] }
+      : levelSection(props.registry, current.context, t("notify.menu_group"));
   };
   const closeDirect = async (target: SidebarBuffer) => {
     const next = focusAfterClose(orderedIds(), target.id);
@@ -351,6 +363,7 @@ export function Sidebar(props: SidebarProps) {
         request={menu()?.request}
         sections={[
           { id: "actions", items: menuItems(false) },
+          notifySection(),
           { id: "leave", items: menuItems(true), tone: "danger" },
         ]}
       />

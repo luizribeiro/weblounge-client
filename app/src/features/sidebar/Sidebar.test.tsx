@@ -234,6 +234,86 @@ it("shows only runnable row-menu items and dispatches against its target", async
   removeContextMenuHandler();
 });
 
+it("offers a channel Mute and its level choices before Leave, and a DM only Mute", async () => {
+  const handlers = {
+    "buffer.mark-read": vi.fn(),
+    "notify.mute": vi.fn(),
+    "notify.set-level": vi.fn(),
+    "notify.unmute": vi.fn(),
+  };
+  const registry = new ActionRegistry(
+    handlers,
+    "other",
+    [destructiveCommand("part"), destructiveCommand("close")],
+    vi.fn(),
+  );
+  const following = {
+    effective: "mentions",
+    set: null,
+    network: "mentions",
+    muted: false,
+  } as const;
+  const removeContextMenuHandler = installContextMenuHandler(document);
+  renderTargetSidebar(
+    registry,
+    vi.fn(async () => true),
+    "online",
+    [
+      { ...buffer(2, "channel", "#lounge", 0), notify: following },
+      {
+        ...buffer(3, "direct", "alice", 0),
+        notify: { ...following, muted: true },
+      },
+    ],
+  );
+
+  fireEvent.contextMenu(screen.getByRole("button", { name: "#lounge" }));
+  const menu = await screen.findByRole("menu", { name: "Actions for #lounge" });
+  expect(
+    menuEntries(menu).map((item) => [
+      item.getAttribute("role"),
+      item.textContent,
+    ]),
+  ).toEqual([
+    ["menuitem", "Mute #lounge"],
+    ["menuitemradio", "DefaultMentions only"],
+    ["menuitemradio", "Every message"],
+    ["menuitemradio", "Mentions only"],
+    ["menuitemradio", "Nothing"],
+    ["menuitem", "Leave channel"],
+  ]);
+  const group = within(menu).getByRole("group", { name: "Notify me about" });
+  expect(
+    within(group).getByRole("menuitemradio", { name: /^Default/u }),
+  ).toHaveAttribute("aria-checked", "true");
+  expect(
+    within(menu)
+      .getByRole("menuitem", { name: "Mute #lounge" })
+      .querySelector("[data-icon='bell-off']"),
+  ).not.toBeNull();
+
+  fireEvent.click(
+    within(group).getByRole("menuitemradio", { name: "Nothing" }),
+  );
+  expect(handlers["notify.set-level"]).toHaveBeenCalledWith(
+    expect.objectContaining({ notifyLevel: "nothing", targetBufferId: 2 }),
+  );
+
+  fireEvent.contextMenu(screen.getByRole("button", { name: "alice, muted" }));
+  const direct = await screen.findByRole("menu", { name: "Actions for alice" });
+  expect(menuEntries(direct).map((item) => item.textContent)).toEqual([
+    "Unmute alice",
+    "Close conversation",
+  ]);
+  fireEvent.click(
+    within(direct).getByRole("menuitem", { name: "Unmute alice" }),
+  );
+  expect(handlers["notify.unmute"]).toHaveBeenCalledWith(
+    expect.objectContaining({ targetBufferId: 3 }),
+  );
+  removeContextMenuHandler();
+});
+
 it("leaves a channel from its close button only after confirming, and closes a DM at once", () => {
   const runCommand = vi.fn();
   const closeDirect = vi.fn(async () => true);
@@ -330,6 +410,11 @@ it("middle-click closes any conversation row, past the ninth too, but never the 
     rowAboveAlice,
   );
 });
+
+/** Every item in DOM order, plain and checkable alike. */
+function menuEntries(menu: HTMLElement): HTMLElement[] {
+  return [...menu.querySelectorAll<HTMLElement>("[role^='menuitem']")];
+}
 
 function renderTargetSidebar(
   registry: ActionRegistry,
