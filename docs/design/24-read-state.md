@@ -10,7 +10,7 @@ For every conversation `c`:
 unread(c)   = { s ∈ c.stubs : s.time > c.mark }          // stubs never contain own messages
 count(c)    = |unread(c)|, shown as "99+" when > 99, c.gap_until > c.mark,
               or an unfilled transcript gap reaches above c.mark
-mentions(c) = |{ s ∈ unread(c) : s.mention }|             // 0 when muted
+mentions(c) = |{ s ∈ unread(c) : s.mention }|             // design 41: notifying mentions
 closed(n)   = n.conv = c ∧ n.time ≤ c.mark                 // OS notification close
 ```
 
@@ -135,6 +135,8 @@ local state. Re-sending an acknowledged real mark after server eviction is optio
 
 ## 3. Derivations
 
+- Superseded by design 41 (2026-11-30) for mute and the app badge: a muted channel's mentions
+  still count (N4), and the app badge counts unread messages that would notify (N5).
 - Count and mentions follow the invariant. Muting changes the projected mention count to zero but
   does not erase stub facts. Display `99+` when the exact count exceeds 99, the stub-cap
   `gap_until > mark`, or an actual unfilled transcript range reaches above the mark. For a

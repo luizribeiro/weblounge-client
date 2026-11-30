@@ -40,7 +40,8 @@ trait; the UI never opens or writes a store directly.
 
 The spaces have distinct contracts:
 
-- `Settings` contains device-local user preferences. There is no settings sync.
+- `Settings` contains device-local user preferences. There is no settings sync. (Design 41: notification
+  rules are account state kept on servers that support it.)
 - `Durable` contains state that must survive restart, such as drafts and pending sends.
 - `Cache` contains evictable, rebuildable projections. Correct startup never depends on it.
 

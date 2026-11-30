@@ -264,6 +264,9 @@ pub struct Settings {                  // fully resolved: no Option in the UI's 
 }
 ```
 
+Superseded by design 41 (2026-11-30) for notifications: Notify me about is per network and
+stored per account on servers that support it, not an `AppSetting`.
+
 The prototype says Notify me about "applies to every network", so there are no per-network
 notification overrides; muting stays with design 23's rules model. There is no generic cascade:
 a lower scope overrides only what it declares (once it exists, conversation media). Effective values are

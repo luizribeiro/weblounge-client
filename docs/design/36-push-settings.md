@@ -95,7 +95,8 @@ at all; such a browser tab had only the tab row. Decision 3's Mac wording ("Bloc
 Settings → Notifications → weblounge") is the line this row uses until the Mac app can push.
 
 - **The row.** "Notifications" under This device, described as "Show a notification for direct
-  messages and mentions while weblounge is open". It controls only page-posted notifications
+  messages and mentions while weblounge is open" (design 41: "what you're notified about"). It
+  controls only page-posted notifications
   (`platform/page-notifications`): off, the page posts none. Unread counts, the dock badge and the
   tab indicator are unchanged.
 - **Which row.** At most one notification switch applies per host, decided in one place,

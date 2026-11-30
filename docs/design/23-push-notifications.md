@@ -377,8 +377,8 @@ the built-worker tag-less harness; device verification remains in the rollout ch
   `.mentions`, `protocol.rs:251-258`).
 - **The app-icon badge** uses `navigator.setAppBadge` where it exists (installed Chrome/Edge PWAs
   on Windows and macOS, Safari 17 web apps, iOS 16.4+ home-screen apps). While a page is open it is
-  the sum of `mentions` (the engine counts every DM as a mention, `state.rs:1834-1835`). With no
-  page open, the service worker increments a counter in `weblounge-push-v2`; on launch the page
+  the sum of `mentions` (the engine counts every DM as a mention, `state.rs:1834-1835`; design 41 N5
+  changes this to what would notify). With no page open, the service worker increments a counter in `weblounge-push-v2`; on launch the page
   overwrites it with the engine's value.
 - The worker stores a notified count and latest read timestamp per conversation tag. Every delivered
   `MARKREAD` zeros that tag, closes only notifications whose server time is at or before the marker,
@@ -465,7 +465,13 @@ casemapped, with Ergo's boundary rule and URL exclusion. The engine badges with 
 nick-only mentions on weblounge.org keep badging. Ergo stays unpatched in v1, so a channel line that
 names only the nick badges but doesn't push.
 
+Design 41 (2026-11-30): Ergo's push path now reads the person's rules; its mention rule stays the
+account, which equals the nick under production's mandatory always-on.
+
 ## Rules data model (room to grow; v1 ships only the defaults)
+
+Superseded by design 41 (2026-11-30): a smaller model (network level, channel overrides, mute) in
+an owner-only Ergo metadata key, made private by an Ergo patch.
 
 Users will see a layered cascade, as in Slack, Discord and Element:
 
@@ -1148,11 +1154,13 @@ migration remain a v1 prerequisite above.
    Apple declarative-fallback or subscription-revocation risk; a badge update cannot satisfy
    `userVisibleOnly`.
 
-**Deferred (not v1): where notification rules live.** Proposal: per account on each home (our
+**Deferred (not v1): where notification rules live.** Decided in design 41 (2026-11-30): per
+account in Ergo metadata, not a vendor command. Proposal: per account on each home (our
 Ergo, a self-hosted soju each hold their own), replicated by the client as the merge
 point, with only "push on this device" and `AppBadge` kept on the device. This would override
 `22-storage.md:43` ("no settings sync"). The transport would be a vendor extension
-(`weblounge.org/notify-rules`) in our patched Ergo, contributed to soju.
+(`weblounge.org/notify-rules`) in our patched Ergo, contributed to soju. Design 41 uses the
+metadata key `weblounge.org/notify` instead.
 
 ## Future: hosted bouncer
 
