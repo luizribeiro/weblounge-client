@@ -53,7 +53,7 @@ export interface ActionContext {
   readonly conversationCount?: number;
   readonly currentBufferKind?: "channel" | "direct" | "server";
   /** The conversation's notify rule, once its network's rules are known. */
-  readonly currentNotify?: ConversationNotify;
+  readonly currentNotify?: ConversationNotify | undefined;
   readonly currentTitle?: string;
   readonly connected?: boolean;
   readonly debugOverlay?:

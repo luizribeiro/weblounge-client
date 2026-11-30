@@ -14,6 +14,7 @@ import {
   jumpSlots,
   type UiActionId,
 } from "../../actions/action-registry";
+import { targetContext as actionTargetContext } from "../../actions/conversation-context";
 import { connectionPresentation } from "../../engine/connection-state";
 import type { NetworkProjection } from "../../engine/protocol";
 import { platformEnvironment } from "../../platform/environment";
@@ -153,17 +154,8 @@ export function Sidebar(props: SidebarProps) {
             targetNetworkId: target.network_id,
           }),
     });
-  const targetContext = (target: SidebarBuffer): ActionContext => ({
-    ...props.commandContext,
-    connected: props.networks.some(
-      (network) =>
-        network.id === target.network_id && network.state === "online",
-    ),
-    currentBufferKind: target.kind,
-    targetBufferId: target.id,
-    targetNetworkId: target.network_id,
-    targetUnread: target.unread > 0,
-  });
+  const targetContext = (target: SidebarBuffer): ActionContext =>
+    actionTargetContext(props.commandContext, target, props.networks);
   const openMenu = (target: SidebarBuffer, request: ContextMenuRequest) => {
     const context = targetContext(target);
     if (props.registry.channelMenu(context).length === 0) return;
