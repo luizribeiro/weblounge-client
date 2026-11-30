@@ -113,7 +113,7 @@ test("decrypts a real envelope into one routed notification", async ({
       {
         title: "mel in #lounge",
         body: "hello from push",
-        tag: "Lounge/#lounge",
+        tag: "Lounge/#lounge chatter",
         route: "/Lounge/lounge",
       },
     ]);
@@ -178,7 +178,7 @@ test("re-shows a duplicate msgid without incrementing its badge", async ({
       {
         title: "mel in #lounge",
         body: "second delivery",
-        tag: "Lounge/#lounge",
+        tag: "Lounge/#lounge chatter",
         route: "/Lounge/lounge",
       },
     ]);
@@ -225,6 +225,63 @@ test("collapses a busy DM without native tag replacement", async ({
   ).resolves.toEqual({ openedRoute: "/Lounge/@iris" });
 });
 
+for (const nativeTags of [true, false]) {
+  test(`stacks pushed chatter into one quiet notification while a mention alerts apart${nativeTags ? "" : " without native tag replacement"}`, async ({
+    browserName,
+    context,
+    page,
+  }) => {
+    const scope = nativeTags
+      ? await prepareServiceWorker(context, page).then(() => "/")
+      : await preparePushEventHarness(context, page);
+    const at = (minute: string) => `@time=2026-11-30T12:${minute}:00.000Z`;
+    const envelopes = await seedRouteAndEncryptMany(page, [
+      `${at("00")};msgid=stack-1 :mel!m@example.test PRIVMSG #lounge :lunch anyone?`,
+      `${at("01")};msgid=stack-2 :sam!s@example.test PRIVMSG #lounge :pizza?`,
+      `${at("02")};msgid=stack-3 :mel!m@example.test PRIVMSG #lounge :tacos it is`,
+      `${at("03")};msgid=stack-4 :sam!s@example.test PRIVMSG #lounge :weblounge: you in?`,
+      `${at("09")};msgid=stack-5 :mel!m@example.test PRIVMSG #lounge :anyone still here?`,
+      ":irc.example.test MARKREAD #lounge timestamp=2026-11-30T12:09:00.000Z",
+    ]);
+    const chatter = (body: string, silent: boolean) => ({
+      tag: "Lounge/#lounge chatter",
+      body,
+      silent,
+      renotify: !silent,
+    });
+    const mention = {
+      tag: "Lounge/#lounge",
+      body: "weblounge: you in?\n· 4 new messages",
+      silent: false,
+      renotify: true,
+    };
+    const expected = [
+      [chatter("lunch anyone?", false)],
+      [chatter("pizza?\n· 2 new messages", true)],
+      [chatter("tacos it is\n· 3 new messages", true)],
+      [mention, chatter("tacos it is\n· 3 new messages", true)],
+      [mention, chatter("anyone still here?\n· 5 new messages", false)],
+      [],
+    ];
+
+    for (const [index, envelope] of envelopes.entries()) {
+      await deliverBrowserPush(
+        browserName,
+        context,
+        page,
+        scope,
+        envelope,
+        0,
+        nativeTags,
+      );
+      await expect
+        .poll(() => notificationAlerts(page, scope))
+        .toEqual(expected[index]);
+    }
+    await expect.poll(() => storedAppBadge(page)).toBe(0);
+  });
+}
+
 test("serializes concurrent pushes without closing either notification", async ({
   context,
   page,
@@ -247,13 +304,13 @@ test("serializes concurrent pushes without closing either notification", async (
       {
         title: "mel in #one",
         body: "first concurrent push",
-        tag: "Lounge/#one",
+        tag: "Lounge/#one chatter",
         route: "/Lounge/one",
       },
       {
         title: "sam in #two",
         body: "second concurrent push",
-        tag: "Lounge/#two",
+        tag: "Lounge/#two chatter",
         route: "/Lounge/two",
       },
     ]);
@@ -345,7 +402,7 @@ test("silently applies every delivered MARKREAD and maintenance PING", async ({
       {
         title: "mel in #lounge",
         body: "visible after controls",
-        tag: "Lounge/#lounge",
+        tag: "Lounge/#lounge chatter",
         route: "/Lounge/lounge",
       },
     ]);
@@ -499,7 +556,7 @@ test("does not tidy a notification newer than its read marker", async ({
       {
         title: "mel in #lounge",
         body: "newer than the read marker",
-        tag: "Lounge/#lounge",
+        tag: "Lounge/#lounge chatter",
         route: "/Lounge/lounge",
       },
     ]);
@@ -925,6 +982,34 @@ async function notifications(page: Page, scope = "/") {
           : "",
     }));
   }, scope);
+}
+
+/** Each shown notification's stacking: its tag, body and whether it was asked to alert. */
+async function notificationAlerts(page: Page, scope: string) {
+  const shown = await page.evaluate(async (registrationScope) => {
+    const snapshots: unknown =
+      registrationScope === "/"
+        ? (
+            await (
+              await navigator.serviceWorker.getRegistration(registrationScope)
+            )?.getNotifications()
+          )?.map(({ tag, body, silent, renotify }) => ({
+            tag,
+            body,
+            silent,
+            renotify,
+          }))
+        : Reflect.get(globalThis, "pushHarnessNotifications");
+    return Array.isArray(snapshots) ? snapshots : [];
+  }, scope);
+  return shown
+    .map((notification: Record<string, unknown>) => ({
+      tag: String(notification.tag),
+      body: String(notification.body),
+      silent: notification.silent === true,
+      renotify: notification.renotify === true,
+    }))
+    .toSorted((left, right) => left.tag.localeCompare(right.tag));
 }
 
 async function pushDeliveryPageState(page: Page): Promise<{

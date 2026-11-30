@@ -6,6 +6,9 @@ import {
 import {
   dataStream,
   type NotificationStream,
+  type StackedNotification,
+  stackedNotification,
+  stackPresentation,
 } from "./platform/push/notification-stacking";
 import {
   DatabaseTimeoutError,
@@ -35,6 +38,7 @@ import {
   type NotificationPresentation,
   PushDecryptError,
   type PushedMessage,
+  type PushNotificationOptions,
   preparePushNotification,
 } from "./platform/push/push-notification";
 import {
@@ -136,7 +140,8 @@ const pushNotificationDeadlineMs = 2_000;
 const pushFallbackDeadlineMs = 1_500;
 const notificationScanDeadlineMs = 500;
 const parser = new PushParserLoader(loadPushParser);
-const harnessNotifications: Notification[] = [];
+type HarnessNotification = Notification & { readonly renotify: boolean };
+const harnessNotifications: HarnessNotification[] = [];
 let harnessPresentationFailures = 0;
 let harnessTagReplacement = true;
 const pushDeliveryTestGateReleases = new Map<string, () => void>();
@@ -152,6 +157,7 @@ interface PendingConversationMessage {
   readonly receiptId: string;
   readonly receiptSequence: number;
   readonly tag: string;
+  readonly stream: NotificationStream;
   readonly messageId: string;
   readonly messageTime: string;
 }
@@ -654,7 +660,13 @@ async function preparePushDelivery(
       : prepared.presentation;
   return {
     kind: "visible",
-    presentation,
+    presentation:
+      prepared.kind === "visible"
+        ? stackPresentation(
+            presentation,
+            await shownStackedNotifications(receiptSequence),
+          )
+        : presentation,
     ...(prepared.kind === "generic" ? { finalGeneric: true } : {}),
     commit: {
       kind: "visible",
@@ -774,7 +786,7 @@ async function tidyReadNotifications(recomputeBadge = true): Promise<void> {
 
 async function showRegistrationNotification(
   title: string,
-  options: NotificationOptions,
+  options: PushNotificationOptions,
 ): Promise<void> {
   const receiptId = notificationReceiptId({ data: options.data });
   if (receiptId !== undefined) pendingReceipts.add(receiptId);
@@ -795,7 +807,7 @@ async function showRegistrationNotification(
 
 function presentRegistrationNotification(
   title: string,
-  options: NotificationOptions,
+  options: PushNotificationOptions,
 ): Promise<void> {
   if (!__PUSH_EVENT_HARNESS__) {
     return worker.registration.showNotification(title, options);
@@ -813,13 +825,15 @@ function presentRegistrationNotification(
   const notification = {
     body: options.body ?? "",
     data: options.data,
+    silent: options.silent ?? false,
+    renotify: options.renotify ?? false,
     tag,
     title,
     close: () => {
-      const index = harnessNotifications.indexOf(notification as Notification);
+      const index = harnessNotifications.indexOf(notification);
       if (index >= 0) harnessNotifications.splice(index, 1);
     },
-  } as Notification;
+  } as HarnessNotification;
   harnessNotifications.push(notification);
   return Promise.resolve();
 }
@@ -878,12 +892,16 @@ function requiredReceiptSequence(presentation: PushPresentation): number {
 }
 
 function harnessNotificationSnapshots(): readonly unknown[] {
-  return harnessNotifications.map(({ body, data, tag, title }) => ({
-    body,
-    data,
-    tag,
-    title,
-  }));
+  return harnessNotifications.map(
+    ({ body, data, renotify, silent, tag, title }) => ({
+      body,
+      data,
+      renotify,
+      silent,
+      tag,
+      title,
+    }),
+  );
 }
 
 function readMarkerMillis(reference: string): number | undefined {
@@ -1057,9 +1075,37 @@ function pendingConversationMessage(
     receiptId: data.receiptId,
     receiptSequence: data.receiptSequence,
     tag: data.conversationTag,
+    stream: dataStream(data),
     messageId: data.messageId,
     messageTime: data.messageTime,
   };
+}
+
+/** What a push stacks onto: shown notifications and earlier receipts still being shown. */
+async function shownStackedNotifications(
+  receiptSequence: number,
+): Promise<StackedNotification[]> {
+  return [
+    ...(await shownNotificationsOrNone()).flatMap(
+      ({ data }) => stackedNotification(data) ?? [],
+    ),
+    ...[...pendingConversationMessages.values()]
+      .filter((pending) => pending.receiptSequence < receiptSequence)
+      .map(({ tag, stream, messageTime }) => ({
+        conversationTag: tag,
+        stream,
+        messageTime,
+      })),
+  ];
+}
+
+/** A scan that fails or runs out of time finds nothing, so a line errs towards sounding. */
+async function shownNotificationsOrNone(): Promise<readonly Notification[]> {
+  try {
+    return await registrationNotifications();
+  } catch {
+    return [];
+  }
 }
 
 async function withNotificationScanDeadline<T>(
