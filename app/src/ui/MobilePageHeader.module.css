@@ -1,0 +1,55 @@
+.header {
+  align-items: center;
+  border-bottom: 1px solid var(--wl-color-border);
+  display: flex;
+  flex: 0 0 56px;
+  gap: 2px;
+  padding: 0 6px;
+  user-select: none;
+}
+
+.titles {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+
+.titles h1 {
+  font-family: var(--wl-font-title);
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.subtitle {
+  color: var(--wl-color-muted);
+  font-size: 13px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.back {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--wl-radius-control);
+  color: var(--wl-color-accent);
+  display: flex;
+  flex: 0 0 44px;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+}
+
+.back svg {
+  fill: none;
+  height: 22px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  width: 22px;
+}

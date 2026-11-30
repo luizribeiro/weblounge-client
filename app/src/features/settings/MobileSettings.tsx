@@ -2,6 +2,7 @@ import { createUniqueId, For, Show } from "solid-js";
 import type { AppSettings } from "../../engine/generated/AppSettings";
 import type { SettingChange } from "../../engine/generated/SettingChange";
 import { t } from "../../strings";
+import { MobilePageHeader } from "../../ui/MobilePageHeader";
 import styles from "./MobileSettings.module.css";
 import type { NotifySettings } from "./notify-settings";
 import type { NotificationSwitch } from "./push-settings";
@@ -36,23 +37,16 @@ export function MobileSettings(props: MobileSettingsProps) {
       class={styles.settings}
       data-mobile-settings={props.page}
     >
-      <header class={styles.header}>
-        <button
-          aria-label={
-            props.page === "root"
-              ? t("mobile.back_to_chats")
-              : t("settings.back_to_settings")
-          }
-          class={styles.back}
-          onClick={() => props.onBack()}
-          type="button"
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-        </button>
-        <h1 id={titleId}>{t(section()?.label ?? "action.settings")}</h1>
-      </header>
+      <MobilePageHeader
+        backLabel={
+          props.page === "root"
+            ? t("mobile.back_to_chats")
+            : t("settings.back_to_settings")
+        }
+        onBack={props.onBack}
+        title={t(section()?.label ?? "action.settings")}
+        titleId={titleId}
+      />
       <div class={styles.scroll} data-settings-layout="phone">
         <Show
           fallback={
