@@ -19,6 +19,7 @@ import {
   type MemberPanelChrome,
   type MemberWindow,
 } from "../../features/members/MemberPanel";
+import type { BellView } from "../../features/notifications/notify-menu";
 import type { DesktopPanels } from "../../platform/environment";
 import { t } from "../../strings";
 import { OverlayDrawer } from "../../ui/OverlayDrawer";
@@ -61,6 +62,7 @@ type SharedShellProps = Pick<
 
 export interface DesktopPaneProps extends SharedShellProps {
   readonly buffer: BufferProjection | undefined;
+  readonly bellFor: (buffer: BufferProjection) => BellView | undefined;
   readonly desktopPanels: DesktopPanels;
   readonly network: NetworkProjection | undefined;
   readonly focusComposerOnMount: boolean;
@@ -111,6 +113,7 @@ function PaneConversation(props: DesktopPaneProps) {
   const sync = createMemo(() =>
     bufferSyncPresentation(buffer(), props.network),
   );
+  const bell = createMemo(() => props.bellFor(buffer()));
   const toggleReaction = createMemo(() =>
     bufferReactionToggle(buffer().id, props.network, props.onToggleReaction),
   );
@@ -165,6 +168,7 @@ function PaneConversation(props: DesktopPaneProps) {
       }}
     >
       <ConversationHeader
+        bell={bell()}
         dragRegion={props.headerDragRegion}
         memberCount={
           buffer().kind === "channel" ? (buffer().member_count ?? 0) : undefined

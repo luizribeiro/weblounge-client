@@ -776,7 +776,7 @@ it("opens Settings from the web chord and returns focus on Escape", async () => 
 });
 
 it("focuses the Settings dialog when run from the command palette", async () => {
-  renderPaletteShell({ buffers: [channel], onSend: async () => true });
+  renderShell({ buffers: [channel], onSend: async () => true });
 
   await runFromPalette("sett");
 
@@ -786,7 +786,7 @@ it("focuses the Settings dialog when run from the command palette", async () => 
 
 it("mutes the open conversation from the command palette", async () => {
   const onSend = vi.fn(async () => true);
-  renderPaletteShell({
+  renderShell({
     buffers: [
       {
         ...channel,
@@ -807,7 +807,7 @@ it("mutes the open conversation from the command palette", async () => {
 });
 
 it("opens Settings on Notifications from the command palette", async () => {
-  renderPaletteShell({ buffers: [channel], onSend: async () => true });
+  renderShell({ buffers: [channel], onSend: async () => true });
 
   await runFromPalette("notification settings");
 
@@ -817,7 +817,57 @@ it("opens Settings on Notifications from the command palette", async () => {
   ).toHaveAttribute("aria-current", "page");
 });
 
-function renderPaletteShell(props: {
+it("sets a channel's level from its header bell", async () => {
+  const onSend = vi.fn(async () => true);
+  renderShell({
+    buffers: [
+      {
+        ...channel,
+        notify: {
+          effective: "every",
+          set: null,
+          network: "every",
+          muted: false,
+        },
+      },
+    ],
+    onSend,
+  });
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Notifications: Every message" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("menuitemradio", { name: "Mentions only" }),
+  );
+
+  expect(onSend).toHaveBeenCalledWith(channel.id, "/notify mentions");
+});
+
+it("gives a server buffer no notification bell", () => {
+  renderShell({
+    buffers: [
+      {
+        ...channel,
+        kind: "server",
+        title: "Local",
+        notify: {
+          effective: "every",
+          set: null,
+          network: "every",
+          muted: false,
+        },
+      },
+    ],
+    onSend: async () => true,
+  });
+
+  expect(
+    screen.queryByRole("button", { name: /^Notifications:/u }),
+  ).not.toBeInTheDocument();
+});
+
+function renderShell(props: {
   readonly buffers: readonly BufferProjection[];
   readonly onSend: (bufferId: number, text: string) => Promise<boolean>;
 }) {

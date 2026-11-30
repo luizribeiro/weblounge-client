@@ -94,7 +94,10 @@ test.describe("Settings section rail in a narrow desktop window", () => {
     await page.emulateMedia({ colorScheme: "light" });
     const { nav } = await openSettings(page, irc);
     const appearance = page.getByRole("button", { name: "Appearance" });
-    const notifications = page.getByRole("button", { name: "Notifications" });
+    const notifications = page.getByRole("button", {
+      name: "Notifications",
+      exact: true,
+    });
     await expect(notifications).toHaveAttribute("title", "Notifications");
 
     await notifications.click();

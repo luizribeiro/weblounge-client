@@ -15,7 +15,10 @@ import {
   jumpSlots,
   type UiActionId,
 } from "../../actions/action-registry";
-import { conversationContext } from "../../actions/conversation-context";
+import {
+  conversationContext,
+  targetContext,
+} from "../../actions/conversation-context";
 import { listenForShellActions } from "../../actions/shell-actions";
 import type { SettingChange } from "../../engine/generated/SettingChange";
 import type { Settings } from "../../engine/generated/Settings";
@@ -37,6 +40,7 @@ import type { ToggleBufferReaction } from "../../features/conversation/reaction-
 import type { RedactBufferMessage } from "../../features/conversation/redact-target";
 import type { MemberWindow } from "../../features/members/MemberPanel";
 import type { NotificationPromptControls } from "../../features/notifications/NotificationPrompt";
+import { bellView } from "../../features/notifications/notify-menu";
 import type { NotifySettings } from "../../features/settings/notify-settings";
 import type { NotificationSwitch } from "../../features/settings/push-settings";
 import { SettingsModal } from "../../features/settings/SettingsModal";
@@ -543,6 +547,9 @@ export function DesktopShell(props: DesktopShellProps) {
         data-chromeless={sidebarDocked() ? "false" : "true"}
       >
         <DesktopPane
+          bellFor={(buffer) =>
+            bellView(registry, targetContext(context(), buffer, props.networks))
+          }
           buffer={activeBuffer()}
           commandSpecs={props.commandSpecs}
           completion={props.completion}
