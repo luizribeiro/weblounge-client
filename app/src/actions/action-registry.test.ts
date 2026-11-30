@@ -545,6 +545,95 @@ describe("ActionRegistry", () => {
     ).toEqual([]);
   });
 
+  describe("notification actions", () => {
+    const notify = {
+      effective: "every",
+      set: null,
+      network: "every",
+      muted: false,
+    } as const;
+    const handlers = {
+      "buffer.mark-read": vi.fn(),
+      "notify.mute": vi.fn(),
+      "notify.set-level": vi.fn(),
+      "notify.settings": vi.fn(),
+      "notify.unmute": vi.fn(),
+    };
+    const registry = new ActionRegistry(handlers, "macos");
+    const ids = (entries: readonly { readonly id: string }[]) =>
+      entries.map(({ id }) => id);
+
+    it("offers Mute after Mark as read, named after the conversation", () => {
+      const menu = registry.channelMenu({
+        ...context,
+        currentNotify: notify,
+        currentTitle: "#feedback",
+        targetUnread: true,
+      });
+
+      expect(menu.map(({ title }) => title)).toEqual([
+        "Mark as read",
+        "Mute #feedback",
+      ]);
+    });
+
+    it("offers Unmute instead once the conversation is muted, in a DM too", () => {
+      const menu = registry.channelMenu({
+        ...context,
+        currentBufferKind: "direct",
+        currentNotify: { ...notify, muted: true },
+        currentTitle: "bender",
+      });
+
+      expect(menu.map(({ title }) => title)).toEqual(["Unmute bender"]);
+    });
+
+    it("offers neither before the rules load, nor in a server buffer", () => {
+      expect(ids(registry.channelMenu(context))).toEqual([]);
+      expect(
+        ids(
+          registry.palette({
+            ...context,
+            currentBufferKind: "server",
+            currentNotify: notify,
+          }),
+        ),
+      ).not.toContain("notify.mute");
+    });
+
+    it("lists Mute and Notification settings in the palette, but not the level", () => {
+      const palette = registry.palette({ ...context, currentNotify: notify });
+
+      expect(
+        palette
+          .filter(({ group }) => group === "Notifications")
+          .map(({ title }) => title),
+      ).toEqual(["Mute conversation", "Notification settings"]);
+      expect(
+        registry
+          .palette({ ...context, currentNotify: { ...notify, muted: true } })
+          .map(({ title }) => title),
+      ).toContain("Unmute conversation");
+    });
+
+    it("sets a channel's level only with a level to set", () => {
+      const level = { ...context, currentNotify: notify };
+
+      expect(registry.run("notify.set-level", level)).toBe("unavailable");
+      expect(
+        registry.run("notify.set-level", { ...level, notifyLevel: "mentions" }),
+      ).toBe("ran");
+      expect(
+        registry.run("notify.set-level", {
+          ...level,
+          currentBufferKind: "direct",
+          notifyLevel: "mentions",
+        }),
+      ).toBe("unavailable");
+      expect(handlers["notify.set-level"]).toHaveBeenCalledOnce();
+    });
+  });
+
   it("gates and runs commands through derived policy", () => {
     const run = vi.fn();
     const oper = {

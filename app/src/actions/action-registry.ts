@@ -1,4 +1,6 @@
 import type { CommandPermission } from "../engine/generated/CommandPermission";
+import type { ConversationNotify } from "../engine/generated/ConversationNotify";
+import type { NotifyLevel } from "../engine/generated/NotifyLevel";
 import type { CommandSpec, CompletionResult } from "../engine/protocol";
 import { t, translate } from "../strings";
 
@@ -21,6 +23,10 @@ export type UiActionId =
   | "message.jump-bottom"
   | "network.add"
   | "network.open-server"
+  | "notify.mute"
+  | "notify.set-level"
+  | "notify.settings"
+  | "notify.unmute"
   | "palette.open"
   | "pane.show-buffer"
   | "settings.open"
@@ -38,6 +44,7 @@ export type ActionGroup =
   | "Messages"
   | "Navigation"
   | "Network"
+  | "Notifications"
   | "View";
 type ActionSurface = "channelMenu" | "help" | "palette";
 
@@ -45,6 +52,9 @@ export interface ActionContext {
   readonly bufferCount: number;
   readonly conversationCount?: number;
   readonly currentBufferKind?: "channel" | "direct" | "server";
+  /** The conversation's notify rule, once its network's rules are known. */
+  readonly currentNotify?: ConversationNotify;
+  readonly currentTitle?: string;
   readonly connected?: boolean;
   readonly debugOverlay?:
     | "gestures"
@@ -55,6 +65,8 @@ export interface ActionContext {
     | "viewport";
   readonly features?: readonly string[];
   readonly listActive: boolean;
+  /** The level `notify.set-level` chooses; "default" follows the network. */
+  readonly notifyLevel?: NotifyLevel | "default";
   readonly permission?: CommandPermission;
   readonly targetBufferId?: number;
   readonly targetNetworkId?: number;
@@ -111,7 +123,7 @@ export interface ModifierChord {
 interface ActionSpec {
   readonly id: UiActionId;
   readonly title: string;
-  readonly menuLabel?: string;
+  readonly menuLabel?: string | ((context: ActionContext) => string);
   readonly availability: (context: ActionContext) => ActionAvailability;
   readonly bindings?: readonly Binding[];
   readonly surfaces: readonly ActionSurface[];
@@ -137,6 +149,23 @@ const needsConversation =
 const needsChannel = (context: ActionContext): ActionAvailability => ({
   state: context.currentBufferKind === "channel" ? "available" : "unavailable",
 });
+const needsMuted =
+  (muted: boolean) =>
+  (context: ActionContext): ActionAvailability => ({
+    state:
+      context.currentBufferKind !== "server" &&
+      context.currentNotify?.muted === muted
+        ? "available"
+        : "unavailable",
+  });
+const needsChannelLevel = (context: ActionContext): ActionAvailability => ({
+  state:
+    context.currentBufferKind === "channel" &&
+    context.currentNotify !== undefined &&
+    context.notifyLevel !== undefined
+      ? "available"
+      : "unavailable",
+});
 
 const specs: readonly ActionSpec[] = [
   {
@@ -148,6 +177,23 @@ const specs: readonly ActionSpec[] = [
     menuLabel: t("action.mark_read"),
     surfaces: ["channelMenu"],
   },
+  {
+    ...command("notify.mute", t("action.mute"), needsMuted(false)),
+    menuLabel: (context) =>
+      t("action.mute.menu", { title: context.currentTitle }),
+    surfaces: ["channelMenu", "help", "palette"],
+  },
+  {
+    ...command("notify.unmute", t("action.unmute"), needsMuted(true)),
+    menuLabel: (context) =>
+      t("action.unmute.menu", { title: context.currentTitle }),
+    surfaces: ["channelMenu", "help", "palette"],
+  },
+  {
+    ...command("notify.set-level", t("action.notify_level"), needsChannelLevel),
+    surfaces: [],
+  },
+  command("notify.settings", t("action.notify_settings"), alwaysAvailable),
   command(
     "switcher.open",
     t("action.switcher"),
@@ -459,7 +505,7 @@ export class ActionRegistry {
           id: spec.id,
           title:
             surface === "channelMenu" && spec.menuLabel !== undefined
-              ? spec.menuLabel
+              ? menuLabel(spec.menuLabel, context)
               : spec.title,
           group: spec.group,
           ...(shortcut === undefined ? {} : { shortcut }),
@@ -629,8 +675,16 @@ function command(
   return { ...base, bindings: Array.isArray(binding) ? binding : [binding] };
 }
 
+function menuLabel(
+  label: NonNullable<ActionSpec["menuLabel"]>,
+  context: ActionContext,
+): string {
+  return typeof label === "string" ? label : label(context);
+}
+
 function groupFor(id: UiActionId): ActionGroup {
   if (id === "buffer.mark-read") return "Messages";
+  if (id.startsWith("notify.")) return "Notifications";
   if (id.startsWith("network.")) return "Network";
   if (id.startsWith("message.")) return "Messages";
   if (
