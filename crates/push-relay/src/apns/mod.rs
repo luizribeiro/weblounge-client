@@ -212,7 +212,7 @@ fn outcome(status: StatusCode, reason: Option<&str>) -> Result<PushOutcome> {
         (StatusCode::GONE, _) | (StatusCode::BAD_REQUEST, Some("BadDeviceToken")) => {
             Ok(PushOutcome::Dead)
         }
-        _ => Err(Error::PushServiceUnavailable),
+        _ => Err(Error::PushServiceUnavailable { retry_after: None }),
     }
 }
 

@@ -23,7 +23,7 @@ pub use db::Database;
 pub use error::{Error, Result};
 pub use outbound::{
     Delivery, DnsResolver, EndpointValidator, HttpTransport, OutboundRequest, PushOutcome,
-    PushSender, Urgency, WebPushSender,
+    PushSender, UpstreamResponse, Urgency, WebPushSender,
 };
 pub use platform_sender::PlatformSender;
 pub use target::{ApnsEnvironment, ApnsEnvironments};

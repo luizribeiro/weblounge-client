@@ -281,7 +281,7 @@ async fn a_rejected_provider_token_is_replaced_on_the_next_delivery() {
             .reply(StatusCode::FORBIDDEN, Box::leak(body.into_boxed_str()));
         let rejected = send_once(&fixture).await;
         assert!(
-            matches!(rejected, Err(Error::PushServiceUnavailable)),
+            matches!(rejected, Err(Error::PushServiceUnavailable { .. })),
             "{reason}: {rejected:?}"
         );
         let before = unix_seconds().expect("clock");
@@ -310,7 +310,7 @@ async fn other_forbidden_answers_keep_the_cached_provider_token() {
     for _ in 0..2 {
         assert!(matches!(
             send_once(&fixture).await,
-            Err(Error::PushServiceUnavailable)
+            Err(Error::PushServiceUnavailable { .. })
         ));
     }
     send_once(&fixture).await.expect("accepted");
@@ -351,7 +351,7 @@ async fn other_rejections_are_ordinary_failures() {
             ))
             .await;
         assert!(
-            matches!(outcome, Err(Error::PushServiceUnavailable)),
+            matches!(outcome, Err(Error::PushServiceUnavailable { .. })),
             "{status} {body}: {outcome:?}"
         );
     }

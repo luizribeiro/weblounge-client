@@ -5,6 +5,7 @@ use std::{
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use aes_gcm::{
@@ -29,7 +30,7 @@ use tracing_subscriber::fmt::MakeWriter;
 use url::Url;
 use weblounge_push_relay::{
     Delivery, DnsResolver, EndpointValidator, Error, HttpTransport, OutboundRequest, PushOutcome,
-    PushSender, Result, Urgency, WebPushSender,
+    PushSender, Result, UpstreamResponse, Urgency, WebPushSender,
 };
 
 #[derive(Clone, Default)]
@@ -92,7 +93,7 @@ impl DnsResolver for SequenceDns {
 #[derive(Clone)]
 struct FakePushService {
     requests: Arc<Mutex<Vec<OutboundRequest>>>,
-    status: StatusCode,
+    response: UpstreamResponse,
 }
 
 #[derive(Clone)]
@@ -103,11 +104,11 @@ struct AddressPushService {
 
 #[async_trait]
 impl HttpTransport for AddressPushService {
-    async fn send(&self, request: OutboundRequest) -> Result<StatusCode> {
+    async fn send(&self, request: OutboundRequest) -> Result<UpstreamResponse> {
         let address = request.address.ip();
         self.requests.lock().expect("request lock").push(request);
         if self.reachable == Some(address) {
-            Ok(StatusCode::CREATED)
+            Ok(StatusCode::CREATED.into())
         } else {
             Err(Error::DeliveryUnavailable)
         }
@@ -116,9 +117,9 @@ impl HttpTransport for AddressPushService {
 
 #[async_trait]
 impl HttpTransport for FakePushService {
-    async fn send(&self, request: OutboundRequest) -> Result<StatusCode> {
+    async fn send(&self, request: OutboundRequest) -> Result<UpstreamResponse> {
         self.requests.lock().expect("request lock").push(request);
-        Ok(self.status)
+        Ok(self.response)
     }
 }
 
@@ -147,7 +148,7 @@ async fn upstream_logs_report_only_the_target_host_status_and_outcome() {
             validator,
             Arc::new(FakePushService {
                 requests: Arc::clone(&requests),
-                status,
+                response: status.into(),
             }),
         )
         .expect("sender");
@@ -201,7 +202,7 @@ async fn wraps_ciphertext_once_and_signs_the_fake_push_service_request() {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let transport = FakePushService {
         requests: Arc::clone(&requests),
-        status: StatusCode::CREATED,
+        response: StatusCode::CREATED.into(),
     };
     let validator = EndpointValidator::new(
         ["push.example"],
@@ -305,7 +306,7 @@ async fn redirect_response_is_not_followed_or_reported_as_success() {
         validator,
         Arc::new(FakePushService {
             requests: Arc::clone(&requests),
-            status: StatusCode::FOUND,
+            response: StatusCode::FOUND.into(),
         }),
     )
     .expect("sender");
@@ -319,8 +320,35 @@ async fn redirect_response_is_not_followed_or_reported_as_success() {
             60,
         ))
         .await;
-    assert!(matches!(result, Err(Error::PushServiceUnavailable)));
+    assert!(matches!(
+        result,
+        Err(Error::PushServiceUnavailable { retry_after: None })
+    ));
     assert_eq!(requests.lock().expect("requests").len(), 1);
+}
+
+#[tokio::test]
+async fn a_refusing_push_services_retry_after_reaches_the_caller() {
+    let retry_after = Some(Duration::from_secs(30));
+    let sender = sender_for_addresses(
+        vec![IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8))],
+        FakePushService {
+            requests: Arc::default(),
+            response: UpstreamResponse {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                retry_after,
+            },
+        },
+    );
+
+    let error = sender
+        .send(test_delivery())
+        .await
+        .expect_err("throttled delivery");
+
+    assert!(
+        matches!(error, Error::PushServiceUnavailable { retry_after: actual } if actual == retry_after)
+    );
 }
 
 #[tokio::test]
@@ -339,7 +367,7 @@ async fn both_upstream_404_and_410_mean_the_subscription_is_dead() {
             validator,
             Arc::new(FakePushService {
                 requests: Arc::new(Mutex::new(Vec::new())),
-                status,
+                response: status.into(),
             }),
         )
         .expect("sender");
@@ -379,7 +407,7 @@ async fn delivery_revalidation_maps_private_dns_to_upstream_unavailable() {
         validator,
         Arc::new(FakePushService {
             requests: Arc::new(Mutex::new(Vec::new())),
-            status: StatusCode::CREATED,
+            response: StatusCode::CREATED.into(),
         }),
     )
     .expect("sender");

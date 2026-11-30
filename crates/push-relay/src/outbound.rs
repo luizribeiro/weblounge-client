@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, HashSet},
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use aes_gcm::{
@@ -17,7 +17,11 @@ use p256::{
     elliptic_curve::sec1::ToEncodedPoint as _, pkcs8::DecodePrivateKey as _,
 };
 use rand_core::{OsRng, RngCore as _};
-use reqwest::{Certificate, StatusCode, redirect::Policy};
+use reqwest::{
+    Certificate, StatusCode,
+    header::{HeaderMap, RETRY_AFTER},
+    redirect::Policy,
+};
 use serde::Serialize;
 use sha2::Sha256;
 use url::Url;
@@ -179,11 +183,29 @@ pub struct OutboundRequest {
     pub body: Vec<u8>,
 }
 
+/// The parts of a push service's answer that decide what the relay does next.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UpstreamResponse {
+    /// The HTTP status.
+    pub status: StatusCode,
+    /// The delay the push service asked for in `Retry-After`, if it sent a readable one.
+    pub retry_after: Option<Duration>,
+}
+
+impl From<StatusCode> for UpstreamResponse {
+    fn from(status: StatusCode) -> Self {
+        Self {
+            status,
+            retry_after: None,
+        }
+    }
+}
+
 /// HTTP seam used by integration tests to act as a push service.
 #[async_trait]
 pub trait HttpTransport: Send + Sync + 'static {
     /// Sends one request without following redirects.
-    async fn send(&self, request: OutboundRequest) -> Result<StatusCode>;
+    async fn send(&self, request: OutboundRequest) -> Result<UpstreamResponse>;
 }
 
 #[derive(Clone)]
@@ -253,7 +275,7 @@ impl std::fmt::Debug for ReqwestTransport {
 
 #[async_trait]
 impl HttpTransport for ReqwestTransport {
-    async fn send(&self, request: OutboundRequest) -> Result<StatusCode> {
+    async fn send(&self, request: OutboundRequest) -> Result<UpstreamResponse> {
         let host = request
             .endpoint
             .host_str()
@@ -269,9 +291,24 @@ impl HttpTransport for ReqwestTransport {
             .body(request.body)
             .send()
             .await
-            .map(|response| response.status())
+            .map(|response| UpstreamResponse {
+                status: response.status(),
+                retry_after: retry_after(
+                    response.headers(),
+                    time::OffsetDateTime::now_utc().into(),
+                ),
+            })
             .map_err(upstream_error)
     }
+}
+
+/// Reads `Retry-After` as delta-seconds or an HTTP-date, counting a past date as no wait.
+fn retry_after(headers: &HeaderMap, now: SystemTime) -> Option<Duration> {
+    let value = headers.get(RETRY_AFTER)?.to_str().ok()?.trim();
+    value.parse().map(Duration::from_secs).ok().or_else(|| {
+        let date = httpdate::parse_http_date(value).ok()?;
+        Some(date.duration_since(now).unwrap_or_default())
+    })
 }
 
 /// An unreachable push service is the target's problem; any other failure is the request's.
@@ -576,7 +613,7 @@ impl PushSender for WebPushSender {
             &endpoint.origin().ascii_serialization(),
         )?;
 
-        let status = tokio::time::timeout(DELIVERY_TIMEOUT, async {
+        let response = tokio::time::timeout(DELIVERY_TIMEOUT, async {
             for address in addresses {
                 match self
                     .transport
@@ -590,7 +627,7 @@ impl PushSender for WebPushSender {
                     })
                     .await
                 {
-                    Ok(status) => return Ok(status),
+                    Ok(response) => return Ok(response),
                     Err(Error::DeliveryUnavailable) => {}
                     Err(error) => return Err(error),
                 }
@@ -599,12 +636,14 @@ impl PushSender for WebPushSender {
         })
         .await
         .map_err(|_| Error::DeliveryUnavailable)??;
-        let outcome = match status {
+        let outcome = match response.status {
             status if status.is_success() => Ok(PushOutcome::Accepted),
             StatusCode::NOT_FOUND | StatusCode::GONE => Ok(PushOutcome::Dead),
-            _ => Err(Error::PushServiceUnavailable),
+            _ => Err(Error::PushServiceUnavailable {
+                retry_after: response.retry_after,
+            }),
         };
-        log_upstream_delivery(&target_host, status, None, &outcome);
+        log_upstream_delivery(&target_host, response.status, None, &outcome);
         outcome
     }
 }
@@ -782,15 +821,22 @@ fn is_global_ipv6(address: Ipv6Addr) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::{net::IpAddr, sync::Arc, time::Duration};
+    use std::{
+        net::IpAddr,
+        sync::Arc,
+        time::{Duration, SystemTime},
+    };
 
     use async_trait::async_trait;
-    use reqwest::{Certificate, StatusCode};
+    use reqwest::{
+        Certificate, StatusCode,
+        header::{HeaderMap, RETRY_AFTER},
+    };
     use url::Url;
 
     use super::{
         DnsResolver, EndpointValidator, HttpTransport as _, OutboundRequest, ReqwestTransport,
-        Urgency, is_public, vapid_authorization,
+        UpstreamResponse, Urgency, is_public, retry_after, vapid_authorization,
     };
     use crate::{Result, test_tls::TlsServer};
 
@@ -816,7 +862,7 @@ mod tests {
         let transport = ReqwestTransport::with_root_certificate(root);
 
         temp_env::async_with_vars([("HTTPS_PROXY", Some("http://127.0.0.1:9"))], async {
-            let status = tokio::time::timeout(
+            let response = tokio::time::timeout(
                 Duration::from_secs(2),
                 transport.send(request(
                     Url::parse(&format!("https://push.example:{}/send", server.port()))
@@ -827,7 +873,7 @@ mod tests {
             .await
             .expect("request completed")
             .expect("request succeeded");
-            assert_eq!(status, StatusCode::CREATED);
+            assert_eq!(response.status, StatusCode::CREATED);
             let second = transport
                 .send(request(
                     Url::parse(&format!("https://push.example:{}/again", server.port()))
@@ -836,7 +882,7 @@ mod tests {
                 ))
                 .await
                 .expect("second request");
-            assert_eq!(second, StatusCode::CREATED);
+            assert_eq!(second.status, StatusCode::CREATED);
         })
         .await;
         assert_eq!(server.requests(), 2);
@@ -858,16 +904,63 @@ mod tests {
         let root = Certificate::from_der(source.certificate()).expect("test root");
         let transport = ReqwestTransport::with_root_certificate(root);
 
-        let status = transport
+        let response = transport
             .send(request(
                 Url::parse(&format!("https://push.example:{}/send", source.port())).expect("URL"),
                 source.address(),
             ))
             .await
             .expect("redirect response");
-        assert_eq!(status, StatusCode::FOUND);
+        assert_eq!(response.status, StatusCode::FOUND);
         assert_eq!(source.requests(), 1);
         assert_eq!(destination.requests(), 0);
+    }
+
+    #[tokio::test]
+    async fn transport_reads_the_push_services_retry_after() {
+        let server = TlsServer::start(
+            "push.example",
+            b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 30\r\nContent-Length: 0\r\n\r\n",
+        )
+        .await;
+        let root = Certificate::from_der(server.certificate()).expect("test root");
+        let transport = ReqwestTransport::with_root_certificate(root);
+
+        let response = transport
+            .send(request(
+                Url::parse(&format!("https://push.example:{}/send", server.port())).expect("URL"),
+                server.address(),
+            ))
+            .await
+            .expect("throttled response");
+        assert_eq!(
+            response,
+            UpstreamResponse {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                retry_after: Some(Duration::from_secs(30)),
+            }
+        );
+    }
+
+    #[test]
+    fn retry_after_reads_seconds_or_an_http_date() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(784_111_717);
+        for (value, expected) in [
+            ("120", Some(Duration::from_secs(120))),
+            (" 0 ", Some(Duration::ZERO)),
+            (
+                "Sun, 06 Nov 1994 08:49:37 GMT",
+                Some(Duration::from_secs(60)),
+            ),
+            ("Sun, 06 Nov 1994 08:47:37 GMT", Some(Duration::ZERO)),
+            ("-5", None),
+            ("soon", None),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert(RETRY_AFTER, value.parse().expect("header value"));
+            assert_eq!(retry_after(&headers, now), expected, "{value:?}");
+        }
+        assert_eq!(retry_after(&HeaderMap::new(), now), None);
     }
 
     #[test]

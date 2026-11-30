@@ -3069,6 +3069,7 @@ dependencies = [
  "getrandom 0.4.3",
  "hkdf",
  "http-body-util",
+ "httpdate",
  "hyper",
  "hyper-util",
  "p256",

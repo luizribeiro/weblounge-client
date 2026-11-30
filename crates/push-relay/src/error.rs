@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use axum::{
     Json,
     http::{HeaderValue, StatusCode, header},
@@ -59,7 +61,10 @@ pub enum Error {
     TargetRefused(String),
     /// The push service failed without declaring the subscription dead.
     #[error("push service failed")]
-    PushServiceUnavailable,
+    PushServiceUnavailable {
+        /// How long the push service asked the relay to wait before trying again.
+        retry_after: Option<Duration>,
+    },
     /// A previously registered delivery target cannot currently be validated or reached.
     #[error("delivery target is unavailable")]
     DeliveryUnavailable,
@@ -78,7 +83,7 @@ impl Error {
             Self::Capacity => StatusCode::CONFLICT,
             Self::NotImplemented => StatusCode::NOT_IMPLEMENTED,
             Self::ConciergeUnavailable
-            | Self::PushServiceUnavailable
+            | Self::PushServiceUnavailable { .. }
             | Self::Http(_)
             | Self::Crypto(_) => StatusCode::BAD_GATEWAY,
             Self::DeliveryUnavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -96,7 +101,9 @@ impl Error {
             Self::NotFound => "route",
             Self::Gone => "device",
             Self::BadRequest(_) => "request",
-            Self::PushServiceUnavailable | Self::DeliveryUnavailable | Self::Http(_) => "upstream",
+            Self::PushServiceUnavailable { .. } | Self::DeliveryUnavailable | Self::Http(_) => {
+                "upstream"
+            }
             Self::Unauthorized => "authorization",
             Self::Config(_)
             | Self::Io(_)
