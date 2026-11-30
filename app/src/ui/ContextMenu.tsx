@@ -152,6 +152,7 @@ function placeOnInvoker(
   const place = (invoker: DOMRect) => {
     const position = contextMenuPosition(
       {
+        align: request.align,
         x: request.x + invoker.left - opened.left,
         y: request.y + invoker.top - opened.top,
       },
@@ -240,15 +241,16 @@ function menuItems(menu: HTMLDivElement | undefined): HTMLButtonElement[] {
 }
 
 export function contextMenuPosition(
-  request: Pick<ContextMenuRequest, "x" | "y">,
+  request: Pick<ContextMenuRequest, "align" | "x" | "y">,
   menu: Pick<DOMRect, "height" | "width">,
   viewport: Pick<Window, "innerHeight" | "innerWidth">,
 ): { readonly left: number; readonly top: number } {
   const inset = 4;
+  const left = request.align === "end" ? request.x - menu.width : request.x;
   return {
     left: Math.max(
       inset,
-      Math.min(request.x, viewport.innerWidth - menu.width - inset),
+      Math.min(left, viewport.innerWidth - menu.width - inset),
     ),
     top: Math.max(
       inset,

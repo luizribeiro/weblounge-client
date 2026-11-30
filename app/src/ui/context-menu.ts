@@ -4,6 +4,8 @@ export interface ContextMenuRequest {
   readonly invoker: HTMLElement;
   readonly x: number;
   readonly y: number;
+  /** Which of the menu's edges sits at `x`; the start edge unless told otherwise. */
+  readonly align?: "end" | undefined;
 }
 
 export interface ContextSurface {

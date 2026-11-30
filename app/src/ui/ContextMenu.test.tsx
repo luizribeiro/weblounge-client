@@ -187,6 +187,18 @@ describe("ContextMenu", () => {
   });
 });
 
+it("ends the menu at the point when asked to, still inside the viewport", () => {
+  const menu = { width: 100, height: 50 };
+  const viewport = { innerWidth: 400, innerHeight: 300 };
+
+  expect(
+    contextMenuPosition({ align: "end", x: 300, y: 40 }, menu, viewport),
+  ).toEqual({ left: 200, top: 40 });
+  expect(
+    contextMenuPosition({ align: "end", x: 60, y: 40 }, menu, viewport),
+  ).toEqual({ left: 4, top: 40 });
+});
+
 it("keeps the menu inside the viewport", () => {
   expect(
     contextMenuPosition(
