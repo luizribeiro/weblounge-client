@@ -142,13 +142,13 @@ async fn production_profile_pages_always_on_history_paths() {
 
     let (bot, mut bot_events) = connect_account(
         &endpoint,
-        "history-bot",
+        "weblounge-bot",
         "weblounge-bot",
         "weblounge-bot-test",
         "#lounge",
     )
     .await;
-    wait_for_own_join(&mut bot_events, "history-bot", "#lounge").await;
+    wait_for_own_join(&mut bot_events, "weblounge-bot", "#lounge").await;
     verify_mixed_history(&bot).await;
     verify_history_paging(&bot).await;
     bot.quit()
@@ -322,7 +322,7 @@ async fn wait_for_own_join(events: &mut papo::Events, nickname: &str, channel: &
 }
 
 async fn connect_reader(endpoint: &str) -> (papo::Client, papo::Events) {
-    let (reader, mut events) = papo::Client::builder(endpoint, "multiline-reader")
+    let (reader, mut events) = papo::Client::builder(endpoint, "weblounge-bot")
         .allow_insecure_auth(true)
         .sasl(papo::Sasl::plain(
             "weblounge-bot",
@@ -336,7 +336,7 @@ async fn connect_reader(endpoint: &str) -> (papo::Client, papo::Events) {
         loop {
             match events.next().await.map(|(event, _)| event) {
                 Some(papo::Event::Joined(joined))
-                    if joined.actor.nick() == "multiline-reader"
+                    if joined.actor.nick() == "weblounge-bot"
                         && joined.channel.name() == "#weblounge-test" =>
                 {
                     break;
