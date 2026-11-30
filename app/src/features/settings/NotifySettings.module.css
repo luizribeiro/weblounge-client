@@ -86,6 +86,30 @@
   font-size: 14px;
 }
 
+.exception:has(.open) {
+  padding: 0;
+}
+
+.open {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  display: flex;
+  flex: 1;
+  font: inherit;
+  gap: 12px;
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 var(--wl-settings-gutter);
+  text-align: start;
+}
+
+.open:active {
+  background: var(--wl-color-chip);
+}
+
 [data-settings-layout="phone"] .reset {
   border: 0;
   color: var(--wl-color-accent);

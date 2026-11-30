@@ -145,3 +145,23 @@ describe("NotifyExceptions", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 });
+
+describe("NotifyExceptions on the phone", () => {
+  it("opens each exception's conversation page instead of offering Reset", () => {
+    const onOpen = vi.fn();
+    render(() => (
+      <NotifyExceptions
+        notify={{ networks: [threeExceptions], onChange: vi.fn() }}
+        onOpen={onOpen}
+      />
+    ));
+
+    expect(screen.queryByRole("button", { name: /^Reset/u })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "bender Muted" }));
+    expect(onOpen).toHaveBeenCalledWith({
+      networkId: 1,
+      network: undefined,
+      exception: mutedBender,
+    });
+  });
+});

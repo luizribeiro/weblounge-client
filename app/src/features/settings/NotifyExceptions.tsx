@@ -4,6 +4,7 @@ import { NotifyExceptionRow } from "./NotifyExceptionRow";
 import styles from "./NotifySettings.module.css";
 import {
   exceptionRows,
+  type NotifyExceptionRow as NotifyExceptionRowData,
   type NotifySettings,
   refusalNote,
 } from "./notify-settings";
@@ -22,7 +23,10 @@ function focusChosenLevel(pane: HTMLElement | undefined): void {
 }
 
 /** Rows are kept by position, so Reset's focus moves to the exception that takes its place. */
-export function NotifyExceptions(props: { readonly notify: NotifySettings }) {
+export function NotifyExceptions(props: {
+  readonly notify: NotifySettings;
+  readonly onOpen?: ((row: NotifyExceptionRowData) => void) | undefined;
+}) {
   const titleId = createUniqueId();
   const noteId = createUniqueId();
   const rows = () => exceptionRows(props.notify.networks);
@@ -58,6 +62,11 @@ export function NotifyExceptions(props: { readonly notify: NotifySettings }) {
             <NotifyExceptionRow
               exception={row().exception}
               network={row().network}
+              onOpen={
+                props.onOpen === undefined
+                  ? undefined
+                  : () => props.onOpen?.(row())
+              }
               onReset={() =>
                 props.notify.onChange(row().networkId, {
                   kind: "reset",
