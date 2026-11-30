@@ -204,15 +204,52 @@ pub(crate) async fn change<B: KvBackend>(
     let SettingChange::App(setting) = change;
     let value = setting.value().map_err(encoding)?;
     let mut changed = None;
+    update_record(backend, APP_KEY, |record| {
+        record.fields.insert(setting.key().to_owned(), value);
+        changed = Some(resolve(record).settings);
+    })
+    .await?;
+    changed.ok_or_else(|| StorageError::Encoding("settings update did not run".into()))
+}
+
+/// One field of the settings record at `key`, if the record has it.
+pub(crate) async fn read_field<B: KvBackend>(
+    backend: &B,
+    key: &[u8],
+    field: &str,
+) -> Result<Option<Value>, StorageError> {
+    let stored = backend.get(Space::Settings, key).await?;
+    Ok(decode(stored.as_deref())?.fields.remove(field))
+}
+
+/// Sets one field of the settings record at `key`, or removes it for `None`, keeping the rest.
+pub(crate) async fn write_field<B: KvBackend>(
+    backend: &B,
+    key: &[u8],
+    field: &str,
+    value: Option<Value>,
+) -> Result<(), StorageError> {
+    update_record(backend, key, |record| {
+        match value {
+            Some(value) => record.fields.insert(field.to_owned(), value),
+            None => record.fields.remove(field),
+        };
+    })
+    .await
+}
+
+async fn update_record<B: KvBackend>(
+    backend: &B,
+    key: &[u8],
+    update: impl FnOnce(&mut Record),
+) -> Result<(), StorageError> {
     backend
-        .update(Space::Settings, APP_KEY, |stored| {
+        .update(Space::Settings, key, |stored| {
             let mut record = decode(stored.as_deref())?;
-            record.fields.insert(setting.key().to_owned(), value);
-            changed = Some(resolve(&record).settings);
+            update(&mut record);
             serde_json::to_vec(&record).map(Some).map_err(encoding)
         })
-        .await?;
-    changed.ok_or_else(|| StorageError::Encoding("settings update did not run".into()))
+        .await
 }
 
 fn decode(stored: Option<&[u8]>) -> Result<Record, StorageError> {
@@ -225,7 +262,7 @@ fn decode(stored: Option<&[u8]>) -> Result<Record, StorageError> {
     let record: Record = serde_json::from_slice(stored).map_err(encoding)?;
     if record.version != RECORD_VERSION {
         return Err(StorageError::Encoding(
-            "unsupported app settings version".into(),
+            "unsupported settings record version".into(),
         ));
     }
     Ok(record)
