@@ -368,7 +368,7 @@ it("routes activation to one tab while broadcasting push state", async () => {
   expect(second.sent).toEqual(events);
 });
 
-it("broadcasts asynchronous buffer and member patches to every shared port", async () => {
+it("broadcasts asynchronous buffer, member and rules patches to every shared port", async () => {
   const first = new FakePort();
   const second = new FakePort();
   let emit: ((encoded: string) => void) | undefined;
@@ -393,6 +393,11 @@ it("broadcasts asynchronous buffer and member patches to every shared port", asy
       current: "account=alice-account",
     },
     { type: "members_changed", buffer_id: 2 },
+    {
+      type: "notify_rules_changed",
+      network_id: 1,
+      rules: { source: "device", level: "every", save: { state: "saved" } },
+    },
     {
       type: "timeline_changed",
       buffer_id: 2,
