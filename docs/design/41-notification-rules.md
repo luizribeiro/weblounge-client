@@ -49,15 +49,18 @@ pub struct Rules {
     pub conversations: BTreeMap<FoldedName, ConversationRule>,
 }
 
-/// Exists only when it differs from the default; the codec never stores an empty rule.
-pub struct ConversationRule { pub level: Option<Level>, pub muted: bool }
+/// Exists only when it differs from the default: `new(None, false)` is `None`.
+pub struct ConversationRule { level: Option<Level>, muted: bool }
 
 pub enum Conversation<'a> { Channel(&'a FoldedName), Direct(&'a FoldedName) }
 pub struct LineFacts { pub own: bool, pub mentions_self: bool }
 pub enum Outcome { Silent, Chatter, Mention, Direct }
 
 pub fn decide(rules: &Rules, default: Level, conversation: Conversation, line: LineFacts) -> Outcome;
-pub fn mentions_self(text: &str, folded_nick: &str, folded_account: Option<&str>) -> bool;
+pub fn mentions_self(text: &str, folded_name: &str) -> bool;
+pub fn decode(value: &str) -> Rules;
+pub fn encode(rules: &Rules, previous: Option<&str>) -> Result<KeyWrite, Refusal>;
+// KeyWrite = Set(String) | Delete; Refusal = Budget | NewerFormat
 ```
 
 `decide`, most specific first:
@@ -73,13 +76,16 @@ pub fn mentions_self(text: &str, folded_nick: &str, folded_account: Option<&str>
 `Silent` still counts as unread. "Nothing" overall with `#ops` on Every notifies `#ops` chatter;
 a muted channel on Nothing notifies nothing.
 
-`mentions_self` is Ergo's rule (`irc/webpush/highlight.go`): the text lowercased, the casefolded
-name found with `-`, `_`, `|`, letters and digits as word characters, not inside a URL. It matches
-the account or the current nick. On weblounge.org they are the same: production runs always-on
-`mandatory` (`~/weblounge/services/ergo.nix:132`, asserted in `concierge.nix:134`), and Ergo then
-forces nick = account (`irc/client_lookup_set.go:111-125`), so Ergo's account check already
-catches nick mentions. The engine's row highlight (`state.rs:5710`, nick only, its own token rule)
-moves onto this classifier, as design 23 intended.
+`mentions_self` is Ergo's rule (`irc/webpush/highlight.go`) for one name: the text lowercased
+character by character with the simple Unicode mapping (Go's `strings.ToLower`, so `İ` becomes `i`
+and a final `Σ` becomes `σ`, unlike Rust's `str::to_lowercase`), the casefolded name found with `-`,
+`_`, `|`, letters and digits as word characters, not inside a URL; letters and digits are Go's
+`unicode.IsLetter`/`IsNumber` (general categories L and N). The engine calls it once per name: the
+current nick, and the account when there is one. On weblounge.org they are the same: production runs
+always-on `mandatory` (`~/weblounge/services/ergo.nix:132`, asserted in `concierge.nix:134`), and
+Ergo then forces nick = account (`irc/client_lookup_set.go:111-125`), so Ergo's account check
+already catches nick mentions. The engine's row highlight (`state.rs:5710`, nick only, its own token
+rule) moves onto this classifier, as design 23 intended.
 
 **Defaults when the key is absent:** level = the server's advertised default (below), no
 exceptions. That is N2's migration: no account has the key yet, so everyone on weblounge.org gets
@@ -126,11 +132,15 @@ Names contain neither space nor comma, so neither needs escaping.
   fields (below). Rules that are all default with no unknown fields delete the key. Equal rules
   always encode to the same string, so a no-op change sends nothing.
 - **Tolerant decoding.** Unknown field names and unknown level letters are ignored for evaluation.
+  Empty tokens and empty items are skipped; a token without `=` is an unknown field; field names
+  are case-sensitive; `l=` takes exactly one letter, so `l=a,n` is ignored, and an unknown letter
+  leaves an earlier `l` in place; the codec never casefolds a name.
   An engine that rewrites the key keeps unknown fields verbatim, in their original order, after
   the known ones, and counts them against the budget; otherwise an older client would silently drop
   a field a newer one added, such as N7's keywords. A name in several level fields takes the last
-  one in string order (a fixture case). A first token other than `1` is unreadable: Ergo and the
-  engine apply defaults, and the engine refuses to overwrite it ("Set by a newer weblounge").
+  one in string order (a fixture case). A first token other than exactly `1` (so not ` 1`, `1x` or
+  `10`) is unreadable: Ergo and the engine apply defaults, and `encode` over it is refused with
+  `NewerFormat`, never overwritten ("Set by a newer weblounge").
   Additive growth (N7) uses new field names, so it never bumps the version.
 - **Lifetime (N8).** The engine's own PART of a channel removes that channel from the key in
   the same coalesced write; closing a DM leaves the DM's entry. Stale channel entries therefore
@@ -174,12 +184,14 @@ Operators with the `metadata` capability don't see them either.
 
 Config `webpush.notify-rules: { enabled: true, default-level: every }`. Enabling it requires
 metadata on and a private prefix covering `weblounge.org/notify`; config load fails otherwise
-(next to the expiration check, `config.go:1866`). When enabled, Ergo advertises ISUPPORT
+(next to the expiration check, `config.go:1866`). An unset `default-level` is
+`mentions`, stock Ergo's behaviour; weblounge.org sets `every`, so it advertises
+`weblounge.org/NOTIFY=1,a`. When enabled, Ergo advertises ISUPPORT
 `weblounge.org/NOTIFY=1,<a|m|n>`: the format versions it reads and the default level. The client
 trusts server storage only with this token, which therefore also promises privacy.
 
 - `irc/notifyrules`: parse and `Decide`, a Go mirror of the Rust crate, tested against the shared
-  fixture (copied to `irc/notifyrules/testdata/cases.json`). Ergo never writes the key, so its part
+  fixture, which lives here (below, Testing). Ergo never writes the key, so its part
   of the unknown-fields case checks that they leave decoding and decisions unchanged.
 - The parsed rules are cached on the `Client`, refreshed when the key is set, deleted, cleared or
   loaded (`getters.go:981-1070`, `accounts.go:142`), so a push never parses.
@@ -276,13 +288,13 @@ Drawn in `docs/reference/notification-settings.html`; follow it.
 Each step is one agent's task and ships with its tests and, where a user can see it, a Playwright
 journey.
 
-1. **Fixture and crate.** `fixtures/notify-rules/cases.json` and `crates/notify-rules` (codec,
-   `decide`, `mentions_self`, budget, quiet spell), Rust tests.
+1. **Crate.** `crates/notify-rules` (codec, `decide`, `mentions_self`, budget) and the fixture
+   copy with its flake check, Rust tests. `QUIET_SPELL` arrives with stacking (step 11).
 2. **Ergo patch 1** on the fork, Go tests.
 3. **Ergo patch 2** on the fork (stacked on 1), Go tests including the fixture copy.
 4. **Test Ergo.** One `nix/` derivation builds Ergo from the fork commits for `nix/ergo.nix`,
-   `nix/ergo-weblounge.nix` and `nix/push-e2e.nix`, with the two config blocks on; a flake check
-   diffs the fork's fixture copy against ours. Also make the test profiles' always-on match
+   `nix/ergo-weblounge.nix` and `nix/push-e2e.nix`, with the two config blocks on; the fixture
+   check already exists (step 1). Also make the test profiles' always-on match
    production's `mandatory`: `nix/ergo-weblounge.nix:28` and `nix/push-e2e.nix:226` say `opt-out`
    and `nix/ergo.nix:38` says `opt-in`. Without it nick = account and metadata persistence (Ergo
    saves metadata only for always-on clients, `getters.go:981-987`) differ from production, so
@@ -310,7 +322,10 @@ whose server doesn't enforce these rules, Android APK (F18) and Mac push (F41).
 
 ## Testing
 
-- **Shared fixture**, `fixtures/notify-rules/cases.json` (versioned, cases as data): decode,
+- **Shared fixture**, owned by Ergo: `irc/notifyrules/testdata/cases.json` in `luizribeiro/ergo`
+  (schema in `README.md` beside it), pinned at `890bed14`. This repo keeps verbatim copies of
+  both in `crates/notify-rules/tests/fixtures/`; the flake check `notify-rules-fixture` fetches
+  the pinned files and fails when a copy differs. Versioned, cases as data: decode,
   canonical encode, `decide` and `mentions_self` cases, including unknown fields, unknown
   version, duplicates, a rewrite that keeps unknown fields verbatim and in order after the known
   ones (Rust checks the re-encoded value; Go checks the same value decodes and decides as without
