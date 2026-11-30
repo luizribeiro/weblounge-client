@@ -16,6 +16,17 @@ pub(super) fn is_own(changed: &papo::event::MetadataChanged, state: &papo::State
     AsRef::<str>::as_ref(&changed.key) == KEY && user.nick().key() == state.nick().key()
 }
 
+/// Whether the server shows `value` to everyone: stock Ergo does, where the owner-only patch
+/// doesn't run.
+pub(super) fn is_public(value: &papo::MetadataValue) -> bool {
+    value.visibility == papo::Visibility::Public
+}
+
+/// The value's text, `""` once the key is removed.
+pub(super) fn text(value: Option<papo::MetadataValue>) -> String {
+    value.map(|value| value.value).unwrap_or_default()
+}
+
 /// Subscribes before reading, so a change another session makes in between still arrives. A
 /// refused subscription still leaves the value to read.
 pub(super) async fn read(
@@ -32,9 +43,12 @@ pub(super) async fn store(
     client: &papo::Client,
     write: &KeyWrite,
 ) -> Result<Option<papo::MetadataValue>, papo::Error> {
-    let metadata = client.metadata();
     match write {
-        KeyWrite::Set(value) => metadata.set(key(), value.clone()).await.map(Some),
-        KeyWrite::Delete => metadata.remove(key()).await.map(|()| None),
+        KeyWrite::Set(value) => client.metadata().set(key(), value.clone()).await.map(Some),
+        KeyWrite::Delete => remove(client).await.map(|()| None),
     }
+}
+
+pub(super) async fn remove(client: &papo::Client) -> Result<(), papo::Error> {
+    client.metadata().remove(key()).await
 }

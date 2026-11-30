@@ -15,6 +15,7 @@ pub(crate) use effective::EffectiveRules;
 pub(crate) use network::NetworkRules;
 pub(crate) use source::Source;
 use sync::RulesSync;
+pub(crate) use sync::retry_delay;
 pub use view::{
     ConversationNotify, NotifyChange, NotifyConversation, NotifyException, NotifyLevel,
     NotifyRules, NotifySaveState, NotifySource,

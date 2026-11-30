@@ -53,27 +53,42 @@ fn load(
     outbound: &mpsc::UnboundedSender<EngineToUi>,
     instance: u64,
 ) {
-    let Some((source, client, label, storage)) =
-        with_network(state, instance, |running, storage| {
-            let source = Source::detect(&running.client.snapshot());
-            let label = running.model.label().to_owned();
-            (source, running.client.clone(), label, storage)
-        })
-    else {
+    let Some((client, _, _)) = rules_io(state, instance) else {
+        return;
+    };
+    match Source::detect(&client.snapshot()) {
+        source @ Source::Server { .. } => {
+            let (state, outbound) = (Arc::clone(state), outbound.clone());
+            spawn_task(async move {
+                match server_key::read(&client).await {
+                    Ok(Some(value)) if server_key::is_public(&value) => {
+                        leave_public_key(&state, &outbound, instance);
+                    }
+                    Ok(value) => {
+                        install(&state, &outbound, instance, source, server_key::text(value));
+                    }
+                    Err(_) => {}
+                }
+            });
+        }
+        Source::Device => load_from_device(state, outbound, instance),
+    }
+}
+
+fn load_from_device(
+    state: &Arc<Mutex<RuntimeState>>,
+    outbound: &mpsc::UnboundedSender<EngineToUi>,
+    instance: u64,
+) {
+    let Some((_, label, storage)) = rules_io(state, instance) else {
         return;
     };
     let (state, outbound) = (Arc::clone(state), outbound.clone());
     spawn_task(async move {
-        let stored = match source {
-            Source::Server { .. } => match server_key::read(&client).await {
-                Ok(value) => value.map(|value| value.value).unwrap_or_default(),
-                Err(_) => return,
-            },
-            Source::Device => notify::device::load(storage.as_ref(), &label)
-                .await
-                .unwrap_or_default(),
-        };
-        install(&state, &outbound, instance, source, stored);
+        let stored = notify::device::load(storage.as_ref(), &label)
+            .await
+            .unwrap_or_default();
+        install(&state, &outbound, instance, Source::Device, stored);
     });
 }
 
@@ -94,12 +109,59 @@ fn stored_elsewhere(
     else {
         return;
     };
-    rules
-        .sync
-        .stored_elsewhere(value.map(|value| value.value).unwrap_or_default());
+    if value.as_ref().is_some_and(server_key::is_public) {
+        drop(guard);
+        leave_public_key(state, outbound, instance);
+        return;
+    }
+    rules.sync.stored_elsewhere(server_key::text(value));
     let events = publish(running);
     drop(guard);
     send_events(outbound, events);
+}
+
+/// A server without the owner-only patch shows the key to everyone, so the rules leave it: this
+/// device keeps them from then on, and the key is removed. Until the device's rules load there
+/// are none, so a later sighting of the public key can't start a second departure.
+fn leave_public_key(
+    state: &Arc<Mutex<RuntimeState>>,
+    outbound: &mpsc::UnboundedSender<EngineToUi>,
+    instance: u64,
+) {
+    let client = {
+        let mut guard = lock(state);
+        let Some(running) = running_mut(&mut guard, instance) else {
+            return;
+        };
+        running.notify = None;
+        running.client.clone()
+    };
+    load_from_device(state, outbound, instance);
+    spawn_task(async move {
+        _ = retrying(&client, || server_key::remove(&client)).await;
+    });
+}
+
+/// Retries `attempt` after a growing delay while the connection lasts; the next connection
+/// loads the rules again anyway.
+async fn retrying<T, Attempt>(
+    client: &papo::Client,
+    mut attempt: impl FnMut() -> Attempt,
+) -> Option<T>
+where
+    Attempt: Future<Output = Result<T, papo::Error>>,
+{
+    let mut failures = 0_u32;
+    loop {
+        match attempt().await {
+            Ok(value) => return Some(value),
+            Err(_) if client.snapshot().is_connected() => {
+                failures = failures.saturating_add(1);
+                super::delay(notify::retry_delay(failures)).await;
+            }
+            Err(_) => return None,
+        }
+    }
 }
 
 /// Keeps edits not yet stored when the rules are reloaded from where they already lived.
@@ -229,12 +291,7 @@ fn spawn_writes(
     spawn_task(async move {
         let mut write = first;
         loop {
-            let Some((client, label, storage)) =
-                with_network(&state, instance, |running, storage| {
-                    let label = running.model.label().to_owned();
-                    (running.client.clone(), label, storage)
-                })
-            else {
+            let Some((client, label, storage)) = rules_io(&state, instance) else {
                 return;
             };
             let written = match source {
@@ -261,6 +318,7 @@ enum Written {
     Stored(String),
     Failed(EngineMessageKey),
     RateLimited,
+    Public,
 }
 
 /// What the writer does after a write ended.
@@ -272,7 +330,8 @@ enum Step {
 /// papo reports Ergo's `RATE_LIMITED` without its retry-after, so the rules pick the delay.
 async fn store_on_server(client: &papo::Client, write: &KeyWrite) -> Written {
     match server_key::store(client, write).await {
-        Ok(stored) => Written::Stored(stored.map(|value| value.value).unwrap_or_default()),
+        Ok(Some(stored)) if server_key::is_public(&stored) => Written::Public,
+        Ok(stored) => Written::Stored(server_key::text(stored)),
         Err(papo::Error::Server(refused)) if refused.refusal() == papo::Refusal::RateLimited => {
             Written::RateLimited
         }
@@ -311,6 +370,11 @@ fn settle(
         Written::Stored(value) => rules.sync.write_stored(value).map(Step::Write),
         Written::Failed(reason) => rules.sync.write_failed(reason).map(Step::Write),
         Written::RateLimited => Some(Step::RetryAfter(rules.sync.write_rate_limited())),
+        Written::Public => {
+            drop(guard);
+            leave_public_key(state, outbound, instance);
+            return None;
+        }
     };
     let events = publish(running);
     drop(guard);
@@ -335,16 +399,17 @@ fn running_mut(state: &mut RuntimeState, instance: u64) -> Option<&mut RunningNe
         .filter(|running| running.instance == instance)
 }
 
-fn with_network<T>(
+/// What a task needs to reach the network's rules, wherever they live: the connection, and the
+/// network label and storage of the device record.
+fn rules_io(
     state: &Arc<Mutex<RuntimeState>>,
     instance: u64,
-    read: impl FnOnce(&RunningNetwork, super::RuntimeStorage) -> T,
-) -> Option<T> {
+) -> Option<(papo::Client, String, super::RuntimeStorage)> {
     let guard = lock(state);
-    let storage = guard.storage.clone();
-    guard
+    let running = guard
         .network
         .as_ref()
-        .filter(|running| running.instance == instance)
-        .map(|running| read(running, storage))
+        .filter(|running| running.instance == instance)?;
+    let label = running.model.label().to_owned();
+    Some((running.client.clone(), label, guard.storage.clone()))
 }

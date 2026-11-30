@@ -124,13 +124,18 @@ impl Session {
 
     /// Connects to a server that keeps the rules, which hold `stored`.
     async fn connect_with_server_rules(&mut self, stored: &str) {
+        self.connect_answering_read(&format!("{KEY_REPLY} :{stored}"))
+            .await;
+    }
+
+    async fn connect_answering_read(&mut self, reply: &str) {
         self.connect(NOTIFY_TOKEN).await;
         let subscribe = self.sent("METADATA * SUB weblounge.org/notify").await;
         self.answer(&subscribe, "770 weblounge weblounge.org/notify")
             .await;
         let get = self.sent("GET weblounge.org/notify").await;
         assert!(get.ends_with(" METADATA weblounge GET weblounge.org/notify"));
-        self.answer(&get, &format!("{KEY_REPLY} :{stored}")).await;
+        self.answer(&get, reply).await;
     }
 
     fn change(&self, change: NotifyChange) -> Vec<EngineToUi> {
@@ -392,4 +397,61 @@ async fn a_rate_limited_write_stays_shown_and_is_retried_after_a_backoff() {
     assert_eq!(waiting.exceptions.len(), 1);
     assert!(retried.ends_with(" METADATA * SET weblounge.org/notify :1 l=a q=#ops"));
     assert_eq!(saved.exceptions, waiting.exceptions);
+}
+
+#[tokio::test]
+async fn a_key_the_server_shows_to_everyone_is_removed_and_the_device_keeps_the_rules() {
+    let mut session = Session::new();
+    session.seed_device_rules("1 l=n").await;
+    session
+        .connect_answering_read("761 weblounge weblounge weblounge.org/notify * :1 l=a q=#secret")
+        .await;
+    let removal = session.sent("METADATA * SET").await;
+    session
+        .answer(
+            &removal,
+            "766 weblounge weblounge weblounge.org/notify :Key deleted",
+        )
+        .await;
+    let rules = session.rules().await;
+
+    assert!(removal.ends_with(" METADATA * SET weblounge.org/notify"));
+    assert_eq!(
+        (rules.source, rules.level),
+        (NotifySource::Device, Some(NotifyLevel::Nothing))
+    );
+}
+
+#[tokio::test]
+async fn a_key_another_session_makes_public_is_removed_until_the_server_accepts() {
+    let mut session = Session::new();
+    session.seed_device_rules("1 l=n").await;
+    session.connect_with_server_rules("1 l=m").await;
+    session.rules().await;
+    session
+        .wire
+        .server(":offline.test METADATA weblounge weblounge.org/notify * :1 l=a")
+        .await;
+    session
+        .process_until(|event| {
+            matches!(event, papo::Event::MetadataChanged(changed)
+                if changed.value.as_ref().is_some_and(|value| value.value == "1 l=a"))
+        })
+        .await;
+    let throttled = session.sent("METADATA * SET").await;
+
+    tokio::time::pause();
+    session
+        .answer(
+            &throttled,
+            "FAIL METADATA RATE_LIMITED weblounge weblounge.org/notify 12 :Please wait",
+        )
+        .await;
+    let rules = session
+        .rules_until(|rules| rules.source == NotifySource::Device)
+        .await;
+    let retried = session.sent("METADATA * SET").await;
+
+    assert!(retried.ends_with(" METADATA * SET weblounge.org/notify"));
+    assert_eq!(rules.level, Some(NotifyLevel::Nothing));
 }

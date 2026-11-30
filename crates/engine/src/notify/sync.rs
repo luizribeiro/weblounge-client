@@ -5,9 +5,14 @@ use weblounge_notify_rules::{KeyWrite, Refusal, Rules, decode, encode};
 use super::{Edit, NotifySaveState};
 use crate::{EngineMessageKey, backoff};
 
-const RATE_LIMIT_FIRST_RETRY: Duration = Duration::from_secs(15);
+const FIRST_RETRY: Duration = Duration::from_secs(15);
 /// Ergo's own-metadata throttle refills over two minutes.
-const RATE_LIMIT_MAX_RETRY: Duration = Duration::from_secs(120);
+const MAX_RETRY: Duration = Duration::from_secs(120);
+
+/// How long to wait before retrying a request to the rules key after `failures` in a row.
+pub(crate) fn retry_delay(failures: u32) -> Duration {
+    backoff::exponential(FIRST_RETRY, MAX_RETRY, failures)
+}
 
 /// A network's stored rules value and the edits shown on top of it before they are stored.
 ///
@@ -126,11 +131,7 @@ impl RulesSync {
             self.waiting.splice(0..0, edits);
         }
         self.rate_limits = self.rate_limits.saturating_add(1);
-        backoff::exponential(
-            RATE_LIMIT_FIRST_RETRY,
-            RATE_LIMIT_MAX_RETRY,
-            self.rate_limits,
-        )
+        retry_delay(self.rate_limits)
     }
 
     /// The delay after a throttled write is over: the retry, with whatever waits by then.
