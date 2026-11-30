@@ -1,6 +1,7 @@
 {
   checkApp,
   e2eFontsConf,
+  ergochat,
   grep ? null,
   papo-test-infra,
   pkgs,
@@ -22,15 +23,6 @@ let
     receiver = "203.0.113.3";
     app = "203.0.113.4";
   };
-  ergoBase = pkgs.callPackage "${papo-test-infra}/nix/ergochat.nix" { };
-  ergoE2e = ergoBase.overrideAttrs (previous: {
-    patches = previous.patches ++ [
-      (pkgs.fetchpatch {
-        url = "https://github.com/ergochat/ergo/commit/9975d8dc0bff2f51e79b7307b9955da375a945fe.patch";
-        hash = "sha256-fLQisMdGqdD5CBlxhlN5sD2iMTWWlOhWl+rUkRU19Ec=";
-      })
-    ];
-  });
   # The store and binary caches keep this output until an input changes, so its certificates
   # must outlive every run that reuses it.
   certificateDays = "36500";
@@ -260,7 +252,7 @@ pkgs.testers.runNixOSTest {
             };
           };
           systemd.services.ergochat.serviceConfig.ExecStart =
-            lib.mkForce "${lib.getExe ergoE2e} run --conf /etc/ergo.yaml";
+            lib.mkForce "${lib.getExe ergochat} run --conf /etc/ergo.yaml";
         }
       ];
 

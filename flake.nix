@@ -587,6 +587,7 @@
           checkApp = pushE2eApp;
           inherit
             e2eFontsConf
+            ergochat
             papo-test-infra
             pkgs
             previousApp
@@ -735,8 +736,9 @@
           src = ./.;
           hooks = offlineHooks;
         };
-        localErgo = import ./nix/ergo.nix { inherit pkgs; };
-        webloungeErgo = import ./nix/ergo-weblounge.nix { inherit pkgs; };
+        ergochat = import ./nix/ergochat.nix { inherit pkgs; };
+        localErgo = import ./nix/ergo.nix { inherit ergochat pkgs; };
+        webloungeErgo = import ./nix/ergo-weblounge.nix { inherit ergochat pkgs; };
         ergoIntegration = craneLib.mkCargoDerivation (
           checkCargoArgs
           // {

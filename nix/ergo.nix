@@ -1,4 +1,4 @@
-{ pkgs }:
+{ ergochat, pkgs }:
 
 let
   account = "weblounge";
@@ -19,7 +19,7 @@ let
     ]
   );
   config = pkgs.runCommand "weblounge-ergo.yaml" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
-    ${pkgs.lib.getExe pkgs.ergochat} defaultconfig > "$out"
+    ${pkgs.lib.getExe ergochat} defaultconfig > "$out"
     yq --inplace '
       .network.name = "WebLoungeLocal" |
       .server.name = "irc.localhost" |
@@ -55,7 +55,7 @@ pkgs.writeShellApplication {
   runtimeInputs = [
     pkgs.coreutils
     pkgs.curl
-    pkgs.ergochat
+    ergochat
     pkgs.jq
     pkgs.util-linux
   ];
