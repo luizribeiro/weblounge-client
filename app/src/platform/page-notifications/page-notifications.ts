@@ -1,3 +1,4 @@
+import type { NotifyOutcome } from "../../engine/generated/NotifyOutcome";
 import type {
   BufferProjection,
   MessageProjection,
@@ -11,9 +12,11 @@ import {
 import { type CreatePageNotification, PageNotifier } from "./page-notifier";
 import { PostingTabLock, type PostingTabLocks } from "./posting-tab-lock";
 
+/** A message that notifies by the engine's rules; chatter posts like a mention until stacking. */
 export interface NotifiableMessage {
   readonly buffer: BufferProjection;
   readonly message: MessageProjection;
+  readonly outcome: NotifyOutcome;
 }
 
 export interface PageNotificationContext {
@@ -63,7 +66,7 @@ export class PageNotifications {
     if (networkLabel === undefined || !this.#shouldPost(buffer)) return;
     this.#notifier?.post(
       chatNotificationMessage(networkLabel, buffer, message),
-      buffer.mentions,
+      buffer.notifying ?? 0,
     );
   }
 

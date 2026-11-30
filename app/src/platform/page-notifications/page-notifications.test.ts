@@ -25,6 +25,7 @@ const directBuffer: BufferProjection = {
   topic: null,
   unread: 1,
   mentions: 1,
+  notifying: 1,
 };
 
 const peerMessage: MessageProjection = {
@@ -42,6 +43,12 @@ const peerMessage: MessageProjection = {
   server_time_ms: Date.parse("2026-11-12T15:00:00.000Z"),
   received_at_ms: Date.parse("2026-11-12T15:00:00.020Z"),
 };
+
+const directMessage = {
+  buffer: directBuffer,
+  message: peerMessage,
+  outcome: "direct",
+} as const;
 
 interface Shown {
   readonly title: string;
@@ -88,7 +95,7 @@ describe("PageNotifications", () => {
   it("posts a direct message while the page is in the background", () => {
     const { notifications, shown } = harness();
 
-    notifications.handle({ buffer: directBuffer, message: peerMessage });
+    notifications.handle(directMessage);
 
     expect(shown).toEqual([
       {
@@ -98,10 +105,38 @@ describe("PageNotifications", () => {
     ]);
   });
 
+  it("posts channel chatter that notifies, counting what notifies", () => {
+    const { notifications, shown } = harness();
+
+    notifications.handle({
+      buffer: {
+        ...directBuffer,
+        id: 8,
+        kind: "channel",
+        title: "#lounge",
+        unread: 3,
+        mentions: 0,
+        notifying: 3,
+      },
+      message: { ...peerMessage, text: "lunch anyone?" },
+      outcome: "chatter",
+    });
+
+    expect(shown).toEqual([
+      {
+        title: "mel in #lounge",
+        options: {
+          body: "lunch anyone?\n· 3 new messages",
+          tag: "weblounge/#lounge",
+        },
+      },
+    ]);
+  });
+
   it("stays quiet for the buffer on screen in the foreground", () => {
     const { notifications, shown } = harness({ foreground: true });
 
-    notifications.handle({ buffer: directBuffer, message: peerMessage });
+    notifications.handle(directMessage);
 
     expect(shown).toEqual([]);
   });
@@ -109,7 +144,7 @@ describe("PageNotifications", () => {
   it("leaves the alert to Web Push when this device receives push", () => {
     const { notifications, shown } = harness({ pushDelivery: "active" });
 
-    notifications.handle({ buffer: directBuffer, message: peerMessage });
+    notifications.handle(directMessage);
 
     expect(shown).toEqual([]);
   });
@@ -117,7 +152,7 @@ describe("PageNotifications", () => {
   it("stays quiet while the person has switched page notifications off", () => {
     const { notifications, shown } = harness({ switchedOn: false });
 
-    notifications.handle({ buffer: directBuffer, message: peerMessage });
+    notifications.handle(directMessage);
 
     expect(shown).toEqual([]);
   });
@@ -125,7 +160,7 @@ describe("PageNotifications", () => {
   it("does nothing where the Notification API is missing", () => {
     const { notifications, shown } = harness({ supported: false });
 
-    notifications.handle({ buffer: directBuffer, message: peerMessage });
+    notifications.handle(directMessage);
 
     expect(shown).toEqual([]);
   });
@@ -139,7 +174,7 @@ describe("PageNotifications", () => {
     });
 
     await vi.waitFor(() => {
-      notifications.handle({ buffer: directBuffer, message: peerMessage });
+      notifications.handle(directMessage);
       expect(shown).toHaveLength(1);
     });
   });
@@ -148,8 +183,8 @@ describe("PageNotifications", () => {
     const { notifications, shown } = harness();
 
     notifications.handle({
+      ...directMessage,
       buffer: { ...directBuffer, network_id: 9 },
-      message: peerMessage,
     });
 
     expect(shown).toEqual([]);
