@@ -75,6 +75,7 @@ test.describe("desktop sidebar context menu against local Ergo", () => {
     await expect(menu).toBeVisible();
     await expect(menu.getByRole("menuitem")).toHaveText([
       "Mark as read",
+      `Mute ${channel}`,
       "Leave channel",
     ]);
     await nativeFeelAudit(page);

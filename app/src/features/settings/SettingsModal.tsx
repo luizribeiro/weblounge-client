@@ -29,6 +29,7 @@ interface SettingsModalProps {
   readonly account?: AccountControls | undefined;
   readonly onClose: () => void;
   readonly rail?: boolean | undefined;
+  readonly initialSection?: SettingsSectionId | undefined;
 }
 
 export function SettingsModal(props: SettingsModalProps) {
@@ -43,7 +44,9 @@ export function SettingsModal(props: SettingsModalProps) {
       icon: () => <section.Icon />,
     })),
   );
-  const [chosen, setChosen] = createSignal<SettingsSectionId>("appearance");
+  const [chosen, setChosen] = createSignal<SettingsSectionId>(
+    props.initialSection ?? "appearance",
+  );
   const current = createMemo(
     () => shown().find(({ id }) => id === chosen()) ?? shown()[0],
   );

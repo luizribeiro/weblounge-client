@@ -776,10 +776,55 @@ it("opens Settings from the web chord and returns focus on Escape", async () => 
 });
 
 it("focuses the Settings dialog when run from the command palette", async () => {
+  renderPaletteShell({ buffers: [channel], onSend: async () => true });
+
+  await runFromPalette("sett");
+
+  const dialog = await screen.findByRole("dialog", { name: "Settings" });
+  await waitFor(() => expect(dialog).toHaveFocus());
+});
+
+it("mutes the open conversation from the command palette", async () => {
+  const onSend = vi.fn(async () => true);
+  renderPaletteShell({
+    buffers: [
+      {
+        ...channel,
+        notify: {
+          effective: "every",
+          set: null,
+          network: "every",
+          muted: false,
+        },
+      },
+    ],
+    onSend,
+  });
+
+  await runFromPalette("mute");
+
+  expect(onSend).toHaveBeenCalledWith(channel.id, "/mute");
+});
+
+it("opens Settings on Notifications from the command palette", async () => {
+  renderPaletteShell({ buffers: [channel], onSend: async () => true });
+
+  await runFromPalette("notification settings");
+
+  await screen.findByRole("dialog", { name: "Settings" });
+  expect(
+    screen.getByRole("button", { name: /^Notifications/u }),
+  ).toHaveAttribute("aria-current", "page");
+});
+
+function renderPaletteShell(props: {
+  readonly buffers: readonly BufferProjection[];
+  readonly onSend: (bufferId: number, text: string) => Promise<boolean>;
+}) {
   render(() => (
     <DesktopShell
       activeBufferId={channel.id}
-      buffers={[channel]}
+      buffers={props.buffers}
       composerNotice={undefined}
       completion={undefined}
       focusRequest={undefined}
@@ -790,23 +835,22 @@ it("focuses the Settings dialog when run from the command palette", async () => 
       onLoadHistory={() => {}}
       onMarkRead={() => {}}
       onRequestCompletion={() => {}}
-      onSend={async () => true}
+      onSend={props.onSend}
     />
   ));
+}
+
+async function runFromPalette(query: string): Promise<void> {
   const composer = screen.getByRole("textbox", { name: "Message #room" });
   await waitFor(() => expect(composer).toHaveFocus());
-
   fireEvent.keyDown(composer, { ctrlKey: true, key: "k" });
-  const query = await screen.findByRole("combobox", { name: "Jump to" });
-  fireEvent.input(query, { target: { value: ">sett" } });
+  const field = await screen.findByRole("combobox", { name: "Jump to" });
+  fireEvent.input(field, { target: { value: `>${query}` } });
   fireEvent.keyDown(
     await screen.findByRole("combobox", { name: "Run a command" }),
     { key: "Enter" },
   );
-
-  const dialog = await screen.findByRole("dialog", { name: "Settings" });
-  await waitFor(() => expect(dialog).toHaveFocus());
-});
+}
 
 it("routes printable chrome keys to the composer without hijacking controls", () => {
   render(() => (

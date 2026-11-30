@@ -15,6 +15,7 @@ import {
   jumpSlots,
   type UiActionId,
 } from "../../actions/action-registry";
+import { conversationContext } from "../../actions/conversation-context";
 import { listenForShellActions } from "../../actions/shell-actions";
 import type { SettingChange } from "../../engine/generated/SettingChange";
 import type { Settings } from "../../engine/generated/Settings";
@@ -40,6 +41,7 @@ import type { NotifySettings } from "../../features/settings/notify-settings";
 import type { NotificationSwitch } from "../../features/settings/push-settings";
 import { SettingsModal } from "../../features/settings/SettingsModal";
 import type { AccountControls } from "../../features/settings/settings-page-props";
+import type { SettingsSectionId } from "../../features/settings/settings-sections";
 import { createCloseUndo } from "../../features/sidebar/close-undo";
 import {
   Sidebar,
@@ -254,16 +256,19 @@ export function DesktopShell(props: DesktopShellProps) {
   const sidebarInline = () => platform.environment().desktopPanels === "inline";
   const sidebarDocked = () => sidebarShown() && sidebarInline();
   const focusComposer = () => focusComposerIn(() => shellElement);
-  const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [settingsRequest, setSettingsRequest] = createSignal<{
+    readonly section: SettingsSectionId | undefined;
+  }>();
+  const settingsOpen = () => settingsRequest() !== undefined;
   let settingsInvoker: Element | null = null;
-  const openSettings = () => {
+  const openSettings = (section?: SettingsSectionId) => {
     if (settingsOpen()) return;
     settingsInvoker = document.activeElement;
     setOmnibarMode(null);
-    setSettingsOpen(true);
+    setSettingsRequest({ section });
   };
   const closeSettings = () => {
-    setSettingsOpen(false);
+    setSettingsRequest(undefined);
     const invoker = settingsInvoker;
     settingsInvoker = null;
     queueMicrotask(() => {
@@ -285,8 +290,13 @@ export function DesktopShell(props: DesktopShellProps) {
           network.state === "online",
       ),
       ...(currentBufferKind === undefined ? {} : { currentBufferKind }),
+      ...conversationContext(activeBuffer()),
       listActive: sidebarDocked() || drawer() === "sidebar",
     };
+  };
+  const sendToConversation = (command: ActionContext, text: string) => {
+    const bufferId = command.targetBufferId ?? activeBufferId();
+    if (bufferId !== undefined) void props.onSend(bufferId, text);
   };
   const showBuffer = (bufferId: number | undefined) => {
     if (bufferId !== undefined) {
@@ -359,6 +369,13 @@ export function DesktopShell(props: DesktopShellProps) {
       "members.toggle": () => paneMembers?.toggle(),
       "message.jump-bottom": () => messageListController?.jumpBottom(),
       "network.open-server": (command) => showBuffer(command.targetBufferId),
+      "notify.mute": (command) => sendToConversation(command, "/mute"),
+      "notify.set-level": (command) => {
+        if (command.notifyLevel !== undefined)
+          sendToConversation(command, `/notify ${command.notifyLevel}`);
+      },
+      "notify.settings": () => openSettings("notifications"),
+      "notify.unmute": (command) => sendToConversation(command, "/unmute"),
       "pane.show-buffer": (command) => showBuffer(command.targetBufferId),
       "sidebar.toggle": () => {
         if (sidebarInline()) {
@@ -384,8 +401,8 @@ export function DesktopShell(props: DesktopShellProps) {
       const buffer = props.buffers.find((item) => item.id === bufferId);
       if (command.name === "close" && buffer?.kind === "direct") {
         void closeDirect(buffer);
-      } else if (bufferId !== undefined) {
-        void props.onSend(bufferId, `/${command.name}`);
+      } else {
+        sendToConversation(commandContext, `/${command.name}`);
       }
     },
     platform.shortcutShell === "native" ? "tauri" : "web",
@@ -586,6 +603,7 @@ export function DesktopShell(props: DesktopShellProps) {
       <Show when={settingsOpen()}>
         <SettingsModal
           account={props.account}
+          initialSection={settingsRequest()?.section}
           onChange={(change) => props.onChangeSetting?.(change)}
           onClose={closeSettings}
           notifications={props.notificationSwitch}
