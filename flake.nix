@@ -792,6 +792,7 @@
             }
           );
           ergo-integration = ergoIntegration;
+          notify-rules-fixture = import ./nix/notify-rules-fixture.nix { inherit pkgs; };
           protocol-types = protocolTypes;
           # The desktop package builds only on macOS, so Linux CI checks here that its fileset holds every path dependency.
           desktop-source =
