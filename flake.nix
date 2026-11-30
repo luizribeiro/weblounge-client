@@ -266,6 +266,7 @@
             ./apps/tauri/release/release-version.mjs
             ./apps/tauri/release/release-version.test.mjs
             ./biome.json
+            ./fixtures/notify
             ./fixtures/timeline
             ./package.json
             ./pnpm-lock.yaml

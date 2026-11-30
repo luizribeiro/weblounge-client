@@ -12,9 +12,18 @@ export interface PushNotificationRoute {
   readonly auth: string;
 }
 
+/**
+ * TypeScript's DOM types list only what two engines ship
+ * (https://github.com/microsoft/TypeScript-DOM-lib-generator), and `renotify` is Chromium's
+ * alone; drop this once `NotificationOptions` has it.
+ */
+export type PushNotificationOptions = NotificationOptions & {
+  readonly renotify?: boolean;
+};
+
 export interface NotificationPresentation {
   readonly title: string;
-  readonly options: NotificationOptions;
+  readonly options: PushNotificationOptions;
   readonly receiptId?: string;
   readonly receiptSequence?: number;
   readonly fallbackId?: string;
