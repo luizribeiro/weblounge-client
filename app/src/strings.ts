@@ -425,7 +425,7 @@ export const messages = {
   "notice.invite_sent": "Invited {nick} to {target}.",
   "notice.message_not_delivered": "Message to {target} wasn't delivered",
   "notify.bell": "Notifications: {state}",
-  "notify.bell_group": "{title} notifies you about",
+  "notify.bell_menu": "Notifications for {title}",
   "notify.default": "Default",
   "notify.level.every": "Every message",
   "notify.level.mentions": "Mentions only",

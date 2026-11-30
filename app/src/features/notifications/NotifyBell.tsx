@@ -1,13 +1,11 @@
 import { createSignal } from "solid-js";
-import { ContextMenu, type ContextMenuSection } from "../../ui/ContextMenu";
+import { ContextMenu } from "../../ui/ContextMenu";
 import type { ContextMenuRequest } from "../../ui/context-menu";
 import { NotifyStateIcon } from "./NotifyStateIcon";
-import { bellLabel, type NotifyState } from "./notify-presentation";
+import type { BellView } from "./notify-menu";
+import { bellLabel } from "./notify-presentation";
 
-interface NotifyBellProps {
-  readonly state: NotifyState;
-  readonly menuLabel: string;
-  readonly sections: () => readonly ContextMenuSection[];
+interface NotifyBellProps extends BellView {
   readonly class?: string | undefined;
 }
 

@@ -3,7 +3,7 @@ import { ActionRegistry } from "../../actions/action-registry";
 import type { ConversationNotify } from "../../engine/generated/ConversationNotify";
 import { BellIcon } from "../../ui/icons/BellIcon";
 import { BellOffIcon } from "../../ui/icons/BellOffIcon";
-import { levelSection, muteItems } from "./notify-menu";
+import { bellView, levelSection, muteItems } from "./notify-menu";
 
 const following: ConversationNotify = {
   effective: "every",
@@ -59,6 +59,56 @@ describe("levelSection", () => {
       levelSection(registry, { ...channel, currentNotify: undefined }, "")
         .items,
     ).toEqual([]);
+  });
+});
+
+describe("bellView", () => {
+  it("offers a channel's choices named after it, then Mute", () => {
+    const { registry } = setup();
+    const view = bellView(registry, {
+      ...channel,
+      currentNotify: { ...following, effective: "mentions", set: "mentions" },
+    });
+
+    expect(view?.state).toBe("mentions");
+    expect(view?.menuLabel).toBe("Notifications for #ops");
+    expect(
+      view
+        ?.sections()
+        .map(({ label, items }) => [label, items.map((item) => item.label)]),
+    ).toEqual([
+      [
+        "Notify me about",
+        ["Default", "Every message", "Mentions only", "Nothing"],
+      ],
+      [undefined, ["Mute"]],
+    ]);
+  });
+
+  it("offers a direct message only Mute or Unmute", () => {
+    const { registry } = setup();
+    const view = bellView(registry, {
+      ...channel,
+      currentBufferKind: "direct",
+      currentNotify: { ...following, muted: true },
+      currentTitle: "bender",
+    });
+
+    expect(view?.state).toBe("muted");
+    expect(
+      view?.sections().flatMap(({ items }) => items.map(({ label }) => label)),
+    ).toEqual(["Unmute"]);
+  });
+
+  it("has no bell for a server buffer or before the rules load", () => {
+    const { registry } = setup();
+
+    expect(
+      bellView(registry, { ...channel, currentBufferKind: "server" }),
+    ).toBeUndefined();
+    expect(
+      bellView(registry, { ...channel, currentNotify: undefined }),
+    ).toBeUndefined();
   });
 });
 

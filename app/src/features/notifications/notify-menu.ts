@@ -6,7 +6,36 @@ import type {
 import { t } from "../../strings";
 import type { ContextMenuItem, ContextMenuSection } from "../../ui/ContextMenu";
 import { notifyStateIcon } from "./NotifyStateIcon";
-import { levelMenuItems } from "./notify-presentation";
+import {
+  levelMenuItems,
+  type NotifyState,
+  notifyState,
+} from "./notify-presentation";
+
+/** What a conversation's header bell shows and offers. */
+export interface BellView {
+  readonly state: NotifyState;
+  readonly menuLabel: string;
+  readonly sections: () => readonly ContextMenuSection[];
+}
+
+/** The bell for a channel or direct message whose rules are known; none otherwise. */
+export function bellView(
+  registry: ActionRegistry,
+  context: ActionContext,
+): BellView | undefined {
+  const { currentBufferKind: kind, currentNotify: notify } = context;
+  if (notify === undefined || (kind !== "channel" && kind !== "direct"))
+    return undefined;
+  return {
+    state: notifyState({ kind, notify }),
+    menuLabel: t("notify.bell_menu", { title: context.currentTitle }),
+    sections: () => [
+      levelSection(registry, context, t("notify.menu_group")),
+      { id: "mute", items: muteItems(registry, context) },
+    ],
+  };
+}
 
 /** A channel's level choices, named `label`; empty for anything else or before its rules load. */
 export function levelSection(
