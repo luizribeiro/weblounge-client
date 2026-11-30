@@ -3025,6 +3025,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "weblounge-notify-rules"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "weblounge-push-payload"
 version = "0.1.0"
 dependencies = [
