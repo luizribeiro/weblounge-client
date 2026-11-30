@@ -4,6 +4,7 @@
 mod decide;
 mod decode;
 mod encode;
+mod mentions;
 mod shapes;
 
 use std::fmt::Debug;
@@ -55,6 +56,19 @@ fn run<T: DeserializeOwned>(kind: &str, check: impl Fn(T) -> Result<(), String>)
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn every_case_has_a_run_kind_and_a_unique_name() {
+    let mut names = std::collections::BTreeSet::new();
+    for case in all_cases() {
+        let name = field(&case, "name");
+        assert!(names.insert(name.to_owned()), "duplicate case {name}");
+        assert!(
+            ["decode", "encode", "decide", "mentions"].contains(&field(&case, "kind")),
+            "{name} has a kind no test runs"
+        );
+    }
 }
 
 fn expect_eq<T: PartialEq + Debug>(call: &str, got: &T, expected: &T) -> Result<(), String> {
