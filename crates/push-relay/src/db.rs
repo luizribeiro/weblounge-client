@@ -23,7 +23,7 @@ use serde::Serialize;
 
 const MAX_DEVICES_PER_ACCOUNT: u32 = 20;
 const MAX_ROUTES_PER_DEVICE: u32 = 25;
-const MAX_HELD_PUSHES_PER_ACCOUNT: u32 = 100;
+const MAX_HELD_PUSHES_PER_ACCOUNT: u32 = 1000;
 const DEAD_ENDPOINT_BATCH_SIZE: u32 = 5;
 const SCHEMA_VERSION: u32 = 6;
 const SINGLE_PLATFORM_SCHEMA_VERSION: u32 = 5;
@@ -1269,7 +1269,8 @@ mod tests {
     use futures::{pin_mut, poll};
 
     use super::{
-        Database, MAX_CONCURRENT_DATABASE_TASKS, MAX_DEVICES_PER_ACCOUNT, MAX_ROUTES_PER_DEVICE,
+        Database, MAX_CONCURRENT_DATABASE_TASKS, MAX_DEVICES_PER_ACCOUNT,
+        MAX_HELD_PUSHES_PER_ACCOUNT, MAX_ROUTES_PER_DEVICE,
     };
     use crate::{
         Error,
@@ -1349,6 +1350,96 @@ mod tests {
             .ensure_route(first.id, first.secret, vec![255; 65], None)
             .await;
         assert!(matches!(extra_route, Err(Error::Capacity)));
+    }
+
+    async fn leased_route(database: &Database, index: u32, now: i64) -> String {
+        let device = database
+            .create_device("mel".to_owned(), target(index))
+            .await
+            .expect("device");
+        let route = database
+            .ensure_route(device.id.clone(), device.secret.clone(), vec![4, 1], None)
+            .await
+            .expect("route");
+        database
+            .renew_lease(
+                device.id,
+                device.secret,
+                "tab".to_owned(),
+                now,
+                now + 75_000,
+            )
+            .await
+            .expect("lease");
+        route.id
+    }
+
+    fn held_bodies(path: &std::path::Path) -> Vec<String> {
+        let connection = rusqlite::Connection::open(path).expect("connection");
+        let mut statement = connection
+            .prepare("SELECT CAST(body AS TEXT) FROM held_pushes ORDER BY id")
+            .expect("held push query");
+        statement
+            .query_map([], |row| row.get(0))
+            .expect("held push rows")
+            .collect::<rusqlite::Result<_>>()
+            .expect("held push bodies")
+    }
+
+    #[tokio::test]
+    async fn held_pushes_over_the_account_cap_drop_the_oldest_from_any_device() {
+        const NOW: i64 = 1_762_000_000_000;
+        let temporary = tempfile::tempdir().expect("temporary state");
+        let path = temporary.path().join("relay.sqlite3");
+        let database = Database::open(path.clone()).await.expect("database");
+        let phone_route = leased_route(&database, 0, NOW).await;
+        let laptop_route = leased_route(&database, 1, NOW).await;
+        rusqlite::Connection::open(&path)
+            .expect("connection")
+            .execute(
+                "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?2)
+                 INSERT INTO held_pushes (account, route_id, body, ttl, urgency, held_at)
+                 SELECT 'mel', ?1, CAST('held-' || i AS BLOB), 600, 'high', ?3 FROM n",
+                rusqlite::params![phone_route, MAX_HELD_PUSHES_PER_ACCOUNT - 1, NOW],
+            )
+            .expect("held pushes up to one below the cap");
+        let hold_push = |route: &str, body: String| {
+            database.hold_if_leased(
+                "mel".to_owned(),
+                route.to_owned(),
+                body.into_bytes(),
+                600,
+                "high".to_owned(),
+                NOW,
+            )
+        };
+        let cap = usize::try_from(MAX_HELD_PUSHES_PER_ACCOUNT).expect("cap fits usize");
+
+        let last_fitting = format!("held-{}", cap - 1);
+        assert!(
+            hold_push(&laptop_route, last_fitting.clone())
+                .await
+                .expect("hold")
+        );
+        let held = held_bodies(&path);
+        assert_eq!(held.len(), cap);
+        assert_eq!(
+            (held[0].as_str(), held[cap - 1].as_str()),
+            ("held-0", last_fitting.as_str())
+        );
+
+        let overflow = format!("held-{cap}");
+        assert!(
+            hold_push(&laptop_route, overflow.clone())
+                .await
+                .expect("hold")
+        );
+        let held = held_bodies(&path);
+        assert_eq!(held.len(), cap);
+        assert_eq!(
+            (held[0].as_str(), held[cap - 1].as_str()),
+            ("held-1", overflow.as_str())
+        );
     }
 
     #[tokio::test]

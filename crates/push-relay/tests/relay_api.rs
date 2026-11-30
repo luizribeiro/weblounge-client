@@ -1865,28 +1865,6 @@ async fn beacon_form_release_delivers_without_an_authorization_header() {
 }
 
 #[tokio::test]
-async fn held_pushes_drop_the_oldest_row_at_the_account_cap() {
-    let harness = Harness::new().await;
-    let device = harness.create_device().await;
-    let home = SecretKey::random(&mut OsRng);
-    let route = harness.create_route(&device, &home).await;
-    harness.activate(&device, &route).await;
-    harness.renew_lease(&device, "busy-tab").await;
-
-    for index in 0..=100 {
-        let body = format!("held-{index}");
-        assert_eq!(
-            harness.push(&route, &home, body.as_bytes()).await,
-            StatusCode::CREATED
-        );
-    }
-    let held = harness.held_bodies();
-    assert_eq!(held.len(), 100);
-    assert_eq!(held[0], b"held-1");
-    assert_eq!(held[99], b"held-100");
-}
-
-#[tokio::test]
 async fn expired_held_pushes_are_deleted_instead_of_delivered() {
     let harness = Harness::new().await;
     let device = harness.create_device().await;
