@@ -138,7 +138,7 @@ describe("NotificationsSettings", () => {
 
     expect(pushToggle()).not.toBeChecked();
     expect(pushToggle()).toHaveAccessibleDescription(
-      "Get notified about direct messages and mentions on this device.",
+      "Get notifications on this device, even while weblounge is closed.",
     );
     fireEvent.click(pushToggle());
     expect(onToggle).toHaveBeenLastCalledWith(true);
@@ -221,7 +221,7 @@ describe("NotificationsSettings", () => {
     expect(screen.getByRole("heading", { name: "This device" })).toBeVisible();
     expect(pageToggle()).toBeChecked();
     expect(pageToggle()).toHaveAccessibleDescription(
-      "Show a notification for direct messages and mentions while weblounge is open.",
+      "Show notifications while weblounge is open.",
     );
     expect(
       screen.queryByRole("switch", { name: "Push notifications" }),

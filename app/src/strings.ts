@@ -410,7 +410,7 @@ export const messages = {
   "members.you": "you",
   "notifications.dismiss": "Dismiss notification prompt",
   "notifications.label": "Notifications",
-  "notifications.prompt": "Get notified about DMs and mentions",
+  "notifications.prompt": "Get notifications on this device",
   "notifications.turn_on": "Turn on",
   "notifications.new_message": "New message",
   "notifications.new_messages": "· {count} new messages",
@@ -487,7 +487,7 @@ export const messages = {
   "settings.notify.summary.mixed": "Set per network",
   "settings.page_notifications": "Notifications",
   "settings.page_notifications.description":
-    "Show a notification for direct messages and mentions while weblounge is open.",
+    "Show notifications while weblounge is open.",
   "settings.push": "Push notifications",
   "settings.push.blocked.browser": "Blocked in this site's browser settings",
   "settings.push.blocked.ios":
@@ -495,7 +495,7 @@ export const messages = {
   "settings.push.blocked.macos":
     "Blocked in System Settings → Notifications → weblounge",
   "settings.push.description":
-    "Get notified about direct messages and mentions on this device.",
+    "Get notifications on this device, even while weblounge is closed.",
   "settings.push.failed": "Couldn't turn on notifications",
   "settings.push.open_settings": "Open Settings",
   "settings.push.retry": "Retry",
