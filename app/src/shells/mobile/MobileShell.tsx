@@ -6,6 +6,7 @@ import {
   For,
   onCleanup,
   onMount,
+  Show,
 } from "solid-js";
 import {
   listenForShellActions,
@@ -29,6 +30,8 @@ import { mobileHistoryPolicy } from "../../platform/mobile-history";
 import { t } from "../../strings";
 import { ConfirmationDialog } from "../../ui/ConfirmationDialog";
 import { createHorizontalPan, type PanRelease } from "../../ui/horizontal-pan";
+import { createNotifier } from "../../ui/notices";
+import { Toast } from "../../ui/Toast";
 import { afterStartStatePaints } from "../../ui/transform-motion";
 import type { SendText } from "../send-text";
 import { MobileChannelDetails } from "./MobileChannelDetails";
@@ -48,6 +51,7 @@ import {
   pushChat,
   pushScreen,
 } from "./mobile-navigation";
+import { createNotifyFeedback } from "./notify-feedback";
 import {
   type PushMotion,
   type ReleasedSwipe,
@@ -302,6 +306,26 @@ export function MobileShell(props: MobileShellProps) {
     if (buffer.kind === "channel")
       setLeaveConfirmation({ bufferId: buffer.id });
     else void closeDirect(buffer);
+  };
+  const notifier = createNotifier();
+  const [notifyAnnouncement, setNotifyAnnouncement] = createSignal("");
+  const sendNotifyChange = createNotifyFeedback({
+    notify: () => props.notifySettings,
+    onFailure: (reason) =>
+      notifier.notify({ message: { key: reason }, tone: "error" }),
+  });
+  const toggleMute = (buffer: BufferProjection) => {
+    if (buffer.notify === undefined) return;
+    const muted = !buffer.notify.muted;
+    const change = { kind: "mute", buffer_id: buffer.id, muted } as const;
+    void sendNotifyChange(buffer.network_id, change).then((accepted) => {
+      if (!accepted) return;
+      setNotifyAnnouncement(
+        t(muted ? "mobile.notify.muted" : "mobile.notify.unmuted", {
+          title: buffer.title,
+        }),
+      );
+    });
   };
   const markRead = (buffer: BufferProjection) => {
     const through = newestMessageIds().get(buffer.id);
@@ -760,6 +784,7 @@ export function MobileShell(props: MobileShellProps) {
               });
             }}
             onRequestClose={requestClose}
+            onToggleChatMute={toggleMute}
             onRequestCompletion={props.onRequestCompletion}
             onRetryNetwork={props.onRetryNetwork}
             onRetry={props.onRetry}
@@ -818,6 +843,18 @@ export function MobileShell(props: MobileShellProps) {
           title={detailsBuffer()?.title ?? ""}
         />
       )}
+      <p aria-live="polite" class="visually-hidden">
+        {notifyAnnouncement()}
+      </p>
+      <Show when={notifier.notice()}>
+        {(notice) => (
+          <Toast
+            notice={notice()}
+            onAction={() => {}}
+            onDismiss={notifier.dismiss}
+          />
+        )}
+      </Show>
       {closeUndo.closed() !== undefined && (
         <div class={styles.undoToast} role="status">
           <span>

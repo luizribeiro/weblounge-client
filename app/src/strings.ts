@@ -322,6 +322,8 @@ export const messages = {
   "mobile.filter.label": "Chat filters",
   "mobile.filter.unread": "Unread",
   "mobile.leave_target": "Leave {title}",
+  "mobile.notify.muted": "{title} muted",
+  "mobile.notify.unmuted": "{title} unmuted",
   "mobile.preview.action": "* {author} {text}",
   "mobile.preview.direct_action": "* {text}",
   "mobile.preview.message": "{author}: {text}",

@@ -6,6 +6,7 @@ import { switchesOn } from "../../engine/app-settings-fixture";
 import type { BufferProjection } from "../../engine/protocol";
 import type { TimelineView } from "../../engine/timeline-store";
 import type { MemberWindow } from "../../features/members/MemberPanel";
+import { networkNotify } from "../../features/settings/notify-rules-fixture";
 import { installPlatformEnvironment } from "../../platform/environment";
 import { MobileShell } from "./MobileShell";
 
@@ -910,4 +911,103 @@ async function settledMotion(): Promise<void> {
   await waitFor(() =>
     expect(document.querySelector("[data-motion]")).toBeNull(),
   );
+}
+
+it.each([
+  [false, true, "#room muted"],
+  [true, false, "#room unmuted"],
+] as const)(
+  "toggles a row's mute from its swipe and announces it (muted: %s)",
+  async (muted, next, announcement) => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true }) as MediaQueryList),
+    );
+    const onChange = vi.fn(async () => undefined);
+    const channel: BufferProjection = {
+      ...buffer,
+      id: 3,
+      kind: "channel",
+      title: "#room",
+      notify: { effective: "every", set: null, network: "every", muted },
+    };
+    render(() => (
+      <MobileShell
+        buffers={[channel]}
+        composerNotice={undefined}
+        completion={undefined}
+        memberships={new Map()}
+        messages={new Map()}
+        networks={[{ id: 1, label: "Local", nickname: "me", state: "online" }]}
+        notifySettings={{ networks: [networkNotify()], onChange }}
+        onLoadHistory={() => {}}
+        onMarkRead={() => {}}
+        onRequestCompletion={() => {}}
+        onSelectBuffer={() => {}}
+        onSend={async () => true}
+      />
+    ));
+
+    fireEvent.click(swipeAction(next ? "mute" : "unmute"));
+
+    expect(onChange).toHaveBeenCalledWith(1, {
+      kind: "mute",
+      buffer_id: 3,
+      muted: next,
+    });
+    expect(await screen.findByText(announcement)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+  },
+);
+
+it("shows why the engine refused a mute from the swipe", async () => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({ matches: true }) as MediaQueryList),
+  );
+  const channel: BufferProjection = {
+    ...buffer,
+    id: 3,
+    kind: "channel",
+    title: "#room",
+    notify: { effective: "every", set: null, network: "every", muted: false },
+  };
+  render(() => (
+    <MobileShell
+      buffers={[channel]}
+      composerNotice={undefined}
+      completion={undefined}
+      memberships={new Map()}
+      messages={new Map()}
+      networks={[{ id: 1, label: "Local", nickname: "me", state: "online" }]}
+      notifySettings={{
+        networks: [networkNotify()],
+        onChange: async () => "engine.notify_rules_full",
+      }}
+      onLoadHistory={() => {}}
+      onMarkRead={() => {}}
+      onRequestCompletion={() => {}}
+      onSelectBuffer={() => {}}
+      onSend={async () => true}
+    />
+  ));
+
+  fireEvent.click(swipeAction("mute"));
+
+  expect(
+    await screen.findByText(
+      "Too many exceptions on this network. Reset one first.",
+    ),
+  ).toBeVisible();
+  expect(screen.queryByText("#room muted")).toBeNull();
+});
+
+function swipeAction(action: string): HTMLButtonElement {
+  const button = document.querySelector<HTMLButtonElement>(
+    `[data-swipe-action="${action}"]`,
+  );
+  if (button === null) throw new Error(`no ${action} swipe action`);
+  return button;
 }

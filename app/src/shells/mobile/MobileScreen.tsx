@@ -102,6 +102,7 @@ interface MobileScreenProps extends MobileShellData {
   readonly onFilter: (filter: ChatFilter) => void;
   readonly onOpen: (bufferId: number, scrollTop: number) => void;
   readonly onMarkChatRead?: ((buffer: BufferProjection) => void) | undefined;
+  readonly onToggleChatMute?: ((buffer: BufferProjection) => void) | undefined;
   readonly onRequestChatActions?:
     | ((
         buffer: BufferProjection,
@@ -184,6 +185,7 @@ export function MobileScreen(props: MobileScreenProps) {
           onRequestActions={props.onRequestChatActions}
           onRequestClose={props.onRequestClose}
           onRetryNetwork={props.onRetryNetwork}
+          onToggleMute={props.onToggleChatMute}
           onOpenSettings={
             props.onOpenSettings === undefined
               ? undefined

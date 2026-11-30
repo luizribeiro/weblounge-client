@@ -51,6 +51,7 @@ interface MobileChatListProps extends NotificationPromptControls {
   readonly onFilter: (filter: ChatFilter) => void;
   readonly onOpen: (bufferId: number, scrollTop: number) => void;
   readonly onMarkRead?: ((buffer: BufferProjection) => void) | undefined;
+  readonly onToggleMute?: ((buffer: BufferProjection) => void) | undefined;
   readonly onRequestActions?:
     | ((
         buffer: BufferProjection,
@@ -293,6 +294,7 @@ export function MobileChatList(props: MobileChatListProps) {
                       props.onRequestActions?.(current(), rect, invoker)
                     }
                     onRequestClose={() => props.onRequestClose?.(current())}
+                    onToggleMute={() => props.onToggleMute?.(current())}
                     onReset={() =>
                       setRevealedRowId((id) =>
                         id === current().id ? undefined : id,
