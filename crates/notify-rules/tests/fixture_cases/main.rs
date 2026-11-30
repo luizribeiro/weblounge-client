@@ -1,6 +1,7 @@
 //! Runs every case of the shared fixture, `tests/fixtures/cases.json`, a verbatim copy of Ergo's
 //! `irc/notifyrules/testdata/cases.json`; its schema is `README.md` beside it.
 
+mod decide;
 mod decode;
 mod encode;
 mod shapes;

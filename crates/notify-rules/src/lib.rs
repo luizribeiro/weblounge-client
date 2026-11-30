@@ -4,6 +4,7 @@
 //! Pure, with no I/O, so the engine, the service worker and the iOS notification service
 //! extension all link it. Names are used as given: callers casefold them.
 
+mod decide;
 mod decode;
 mod encode;
 mod level;
@@ -11,6 +12,7 @@ mod name;
 mod rules;
 mod wire;
 
+pub use decide::{Conversation, LineFacts, Outcome, decide};
 pub use decode::decode;
 pub use encode::{KeyWrite, Refusal, VALUE_BUDGET_BYTES, encode};
 pub use level::Level;
