@@ -32,8 +32,96 @@ final class PushPresenterTests: XCTestCase {
       content.userInfo as? [String: String],
       [
         "route": "/Libera/weblounge", "conversationTag": "Libera/#weblounge", "messageId": "m3-1",
-        "messageTime": "2026-11-16T22:41:07.512Z",
+        "messageTime": "2026-11-16T22:41:07.512Z", "stream": "chatter",
       ])
+  }
+
+  func testReplacesTheChannelsEarlierChatterQuietlyAndKeepsItsMention() async throws {
+    let route = try StoredTestRoute(self)
+    let center = DeliveredNotifications(self)
+    let chatter = try await center.post(
+      conversation: "Libera/#weblounge", at: "2026-11-16T22:40:00.000Z", stream: "chatter")
+    let mention = try await center.post(
+      conversation: "Libera/#weblounge", at: "2026-11-16T22:40:30.000Z", stream: "alert")
+
+    let content = await present(
+      try route.relayPayload(
+        "@time=2026-11-16T22:41:07.512Z;msgid=m3-stack :mel!m@example.test PRIVMSG #weblounge :pizza?"),
+      storage: route.storage
+    ).last
+
+    let delivered = await center.identifiers()
+    XCTAssertFalse(delivered.contains(chatter))
+    XCTAssertTrue(delivered.contains(mention))
+    XCTAssertNil(content?.sound)
+    XCTAssertEqual(content?.interruptionLevel, .passive)
+  }
+
+  func testAMentionSoundsBesideTheChannelsChatter() async throws {
+    let route = try StoredTestRoute(self)
+    let center = DeliveredNotifications(self)
+    let chatter = try await center.post(
+      conversation: "Libera/#weblounge", at: "2026-11-16T22:40:00.000Z", stream: "chatter")
+
+    let content = await present(
+      try route.relayPayload(
+        "@time=2026-11-16T22:41:07.512Z;msgid=m3-mention :mel!m@example.test PRIVMSG #weblounge :weblounge: you in?"),
+      storage: route.storage
+    ).last
+
+    let delivered = await center.identifiers()
+    XCTAssertTrue(delivered.contains(chatter))
+    XCTAssertEqual(content?.userInfo["stream"] as? String, "alert")
+    XCTAssertEqual(content?.interruptionLevel, .active)
+  }
+
+  private func request(_ tag: String, _ stream: String, at time: String) -> UNNotificationRequest {
+    let content = UNMutableNotificationContent()
+    content.userInfo = ["conversationTag": tag, "messageTime": time, "stream": stream]
+    return UNNotificationRequest(
+      identifier: "\(tag) \(stream) \(time)", content: content, trigger: nil)
+  }
+
+  private func line(_ stream: String, at time: String) -> VisibleNotification {
+    VisibleNotification(
+      title: "mel in #weblounge", body: "pizza?", threadId: "Libera/#weblounge",
+      userInfo: [
+        "route": "/Libera/weblounge", "conversationTag": "Libera/#weblounge",
+        "messageId": "m", "messageTime": time, "stream": stream,
+      ])
+  }
+
+  func testChatterStacksSilentlyOnlyOverItsOwnConversationsRecentChatter() {
+    let delivered = [
+      request("Libera/#weblounge", "chatter", at: "2026-11-16T22:40:00.000Z"),
+      request("Libera/#weblounge", "alert", at: "2026-11-16T22:40:30.000Z"),
+      request("Libera/#other", "chatter", at: "2026-11-16T22:40:50.000Z"),
+    ]
+
+    let stack = ChatterStack(line("chatter", at: "2026-11-16T22:41:00.000Z"), delivered: delivered)
+
+    XCTAssertEqual(stack.replaced, [delivered[0].identifier])
+    XCTAssertFalse(stack.sounds)
+  }
+
+  func testChatterSoundsAfterAQuietSpellOrWithNothingShown() {
+    let shown = [request("Libera/#weblounge", "chatter", at: "2026-11-16T22:35:00.000Z")]
+
+    let later = ChatterStack(line("chatter", at: "2026-11-16T22:41:00.000Z"), delivered: shown)
+    let first = ChatterStack(line("chatter", at: "2026-11-16T22:41:00.000Z"), delivered: [])
+
+    XCTAssertTrue(later.sounds)
+    XCTAssertEqual(later.replaced, [shown[0].identifier])
+    XCTAssertTrue(first.sounds)
+  }
+
+  func testAlertsAlwaysSoundAndReplaceNoChatter() {
+    let shown = [request("Libera/#weblounge", "chatter", at: "2026-11-16T22:40:59.000Z")]
+
+    let stack = ChatterStack(line("alert", at: "2026-11-16T22:41:00.000Z"), delivered: shown)
+
+    XCTAssertTrue(stack.sounds)
+    XCTAssertEqual(stack.replaced, [])
   }
 
   func testLeavesCountsItCannotReadUntouched() async throws {

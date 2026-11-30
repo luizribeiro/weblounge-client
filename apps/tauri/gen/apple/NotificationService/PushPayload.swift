@@ -22,6 +22,12 @@ enum PushPayload {
     }
   }
 
+  /// notify-rules' quiet spell: whether a chatter line at `lineMs` sounds over the chatter its
+  /// conversation still shows from `shownMs`.
+  static func chatterSounds(lineMs: UInt64, shownMs: UInt64?) -> Bool {
+    weblounge_chatter_sounds(lineMs, shownMs != nil, shownMs ?? 0)
+  }
+
   private static func take(_ value: UnsafeMutablePointer<CChar>?) -> Data? {
     guard let value else { return nil }
     defer { weblounge_string_free(value) }

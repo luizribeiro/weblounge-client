@@ -58,6 +58,7 @@ struct VisibleNotification: Decodable, Equatable {
   var conversationTag: String? { userInfo["conversationTag"] }
   var messageId: String? { userInfo["messageId"] }
   var messageTime: String? { userInfo["messageTime"] }
+  var isChatter: Bool { userInfo["stream"] == "chatter" }
 }
 
 /// The notification's `pushed` record as JSON for the App Group queue, or nil when it carries

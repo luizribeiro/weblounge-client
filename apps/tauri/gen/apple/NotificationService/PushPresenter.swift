@@ -27,6 +27,8 @@ struct PushPresenter {
     }
   }
 
+  /// Offers the message before scanning what is delivered, so a stalled scan still shows it,
+  /// sounding.
   private func show(_ visible: VisibleNotification, over placeholder: UNNotificationContent) async {
     let content = UNMutableNotificationContent()
     content.sound = placeholder.sound
@@ -35,8 +37,16 @@ struct PushPresenter {
     content.threadIdentifier = visible.threadId
     content.userInfo = visible.userInfo
     offer(content)
-    let redelivered = await withdrawEarlierCopies(of: visible)
-    if let tag = visible.conversationTag, !redelivered {
+    let delivered = await center.deliveredNotifications().map(\.request)
+    let stack = ChatterStack(visible, delivered: delivered)
+    if !stack.sounds {
+      content.sound = nil
+      content.interruptionLevel = .passive
+      offer(content)
+    }
+    let copies = earlierCopies(of: visible, in: delivered)
+    center.removeDeliveredNotifications(withIdentifiers: copies + stack.replaced)
+    if let tag = visible.conversationTag, copies.isEmpty {
       count(visible, tag: tag, into: content)
       offer(content)
     }
@@ -44,13 +54,12 @@ struct PushPresenter {
 
   /// APNs picks the request identifier, so a re-delivery is matched by its msgid: the earlier
   /// copy is withdrawn, and whether there was one decides that the message isn't counted again.
-  private func withdrawEarlierCopies(of visible: VisibleNotification) async -> Bool {
-    guard let messageId = visible.messageId else { return false }
-    let copies = await center.deliveredNotifications()
-      .filter { $0.request.content.userInfo["messageId"] as? String == messageId }
-      .map(\.request.identifier)
-    center.removeDeliveredNotifications(withIdentifiers: copies)
-    return !copies.isEmpty
+  private func earlierCopies(of visible: VisibleNotification, in delivered: [UNNotificationRequest])
+    -> [String]
+  {
+    guard let messageId = visible.messageId else { return [] }
+    return delivered.filter { $0.content.userInfo["messageId"] as? String == messageId }
+      .map(\.identifier)
   }
 
   /// iOS still shows the relay's placeholder, since hiding a push needs Apple's filtering
@@ -93,6 +102,36 @@ struct PushPresenter {
     content.body =
       PushPayload.countedBody(visible.body, count: ledger.count(tag: tag), newMessages: newMessages)
       ?? visible.body
+  }
+}
+
+/// How a pushed line joins its conversation's delivered notifications (design 41): chatter
+/// replaces the conversation's earlier chatter and sounds only after a quiet spell, while
+/// mentions and direct messages always sound beside it. iOS can't drop a push, so a line whose
+/// stack is unreadable sounds.
+struct ChatterStack {
+  /// The delivered chatter this line replaces.
+  let replaced: [String]
+  let sounds: Bool
+
+  init(_ visible: VisibleNotification, delivered: [UNNotificationRequest]) {
+    guard visible.isChatter, let tag = visible.conversationTag else {
+      replaced = []
+      sounds = true
+      return
+    }
+    let chatter = delivered.filter {
+      $0.content.userInfo["conversationTag"] as? String == tag
+        && $0.content.userInfo["stream"] as? String == "chatter"
+    }
+    replaced = chatter.map(\.identifier)
+    let shownMs = chatter.compactMap {
+      ($0.content.userInfo["messageTime"] as? String).flatMap(serverTimeMs)
+    }.max()
+    sounds =
+      visible.messageTime.flatMap(serverTimeMs).map {
+        PushPayload.chatterSounds(lineMs: $0, shownMs: shownMs)
+      } ?? true
   }
 }
 
