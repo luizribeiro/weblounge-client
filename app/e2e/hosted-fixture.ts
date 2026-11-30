@@ -467,6 +467,8 @@ export async function installFakeEngine(
                     member_count: 0,
                     unread,
                     mentions,
+                    notifying: mentions,
+                    tab_count: mentions,
                   },
                 });
               },

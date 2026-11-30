@@ -26,11 +26,21 @@ export function tabIndicator(state: TabIndicatorState): TabIndicator {
   return { icon: quietTabIcon(state), title: state.baseTitle };
 }
 
+/** Direct messages and mentions outside muted conversations, whatever the level (design 41 N9). */
+export function tabMentionCount(
+  buffers: readonly Pick<BufferProjection, "tab_count">[],
+): number {
+  return buffers.reduce((count, buffer) => count + (buffer.tab_count ?? 0), 0);
+}
+
 export function hasUnreadConversation(
-  buffers: readonly Pick<BufferProjection, "kind" | "unread">[],
+  buffers: readonly Pick<BufferProjection, "kind" | "unread" | "notify">[],
 ): boolean {
   return buffers.some(
-    (buffer) => buffer.kind !== "server" && buffer.unread > 0,
+    (buffer) =>
+      buffer.kind !== "server" &&
+      buffer.notify?.muted !== true &&
+      buffer.unread > 0,
   );
 }
 

@@ -3,6 +3,7 @@ import {
   hasUnreadConversation,
   type TabIndicatorState,
   tabIndicator,
+  tabMentionCount,
 } from "./tab-indicator";
 
 const connected: TabIndicatorState = {
@@ -106,5 +107,33 @@ describe("hasUnreadConversation", () => {
 
   it("ignores server buffers, like the app badge", () => {
     expect(hasUnreadConversation([{ kind: "server", unread: 7 }])).toBe(false);
+  });
+
+  it("ignores muted conversations", () => {
+    const muted = { effective: "every", set: null, muted: true } as const;
+    expect(
+      hasUnreadConversation([
+        { kind: "channel", unread: 9, notify: muted },
+        { kind: "direct", unread: 2, notify: muted },
+      ]),
+    ).toBe(false);
+    expect(
+      hasUnreadConversation([
+        { kind: "channel", unread: 9, notify: { ...muted, muted: false } },
+      ]),
+    ).toBe(true);
+  });
+});
+
+describe("tabMentionCount", () => {
+  it("sums the engine's tab counts, not what would notify", () => {
+    expect(
+      tabMentionCount([
+        { tab_count: 2 },
+        {},
+        { tab_count: 0 },
+        { tab_count: 1 },
+      ]),
+    ).toBe(3);
   });
 });

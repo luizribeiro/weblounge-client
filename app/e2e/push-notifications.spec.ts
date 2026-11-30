@@ -1060,6 +1060,8 @@ async function installNotificationTapEngine(
               topic: null,
               unread: 1,
               mentions: 1,
+              notifying: 1,
+              tab_count: 1,
             },
           ]
         : []),
