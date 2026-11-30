@@ -12,6 +12,7 @@ fn lounge() -> RouteMeta {
     RouteMeta {
         network_label: "Lounge".into(),
         nickname: "weblounge".into(),
+        account: None,
     }
 }
 

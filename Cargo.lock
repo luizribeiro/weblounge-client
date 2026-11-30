@@ -3055,6 +3055,7 @@ dependencies = [
  "sha2",
  "thiserror",
  "wasm-bindgen",
+ "weblounge-notify-rules",
 ]
 
 [[package]]

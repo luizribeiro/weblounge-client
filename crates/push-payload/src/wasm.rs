@@ -13,6 +13,7 @@ pub fn prepare_notification(
     auth: &[u8],
     network_label: &str,
     nickname: &str,
+    account: Option<String>,
 ) -> String {
     crate::prepare_notification_json(
         ciphertext,
@@ -23,6 +24,7 @@ pub fn prepare_notification(
         &RouteMeta {
             network_label: network_label.to_owned(),
             nickname: nickname.to_owned(),
+            account,
         },
     )
 }
@@ -60,6 +62,7 @@ mod tests {
             &keys.auth,
             "Lounge",
             "weblounge",
+            None,
         ))
         .expect("json");
 

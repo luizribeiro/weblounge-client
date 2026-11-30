@@ -4,6 +4,8 @@ use super::{
     NotificationStrings, PreparedNotification, PushedMessageKind, RouteMeta, VisibleNotification,
     counted_body, notification_for,
 };
+use weblounge_notify_rules::Stream;
+
 use crate::parse_push_payload;
 
 const TIME: &str = "2026-11-03T12:34:56.789Z";
@@ -12,6 +14,7 @@ fn lounge() -> RouteMeta {
     RouteMeta {
         network_label: "Lounge".into(),
         nickname: "weblounge".into(),
+        account: None,
     }
 }
 
@@ -37,6 +40,7 @@ fn formats_captured_ergo_chat_lines_like_the_service_worker() {
             "hello there",
             "Lounge/#lounge",
             "/Lounge/lounge",
+            "chatter",
         ),
         (
             format!(
@@ -46,6 +50,7 @@ fn formats_captured_ergo_chat_lines_like_the_service_worker() {
             "identify first",
             "Lounge/nickserv",
             "/Lounge/@NickServ",
+            "alert",
         ),
         (
             format!(
@@ -55,6 +60,7 @@ fn formats_captured_ergo_chat_lines_like_the_service_worker() {
             "* mel waves",
             "Lounge/#lounge",
             "/Lounge/lounge",
+            "chatter",
         ),
         (
             format!(
@@ -64,10 +70,11 @@ fn formats_captured_ergo_chat_lines_like_the_service_worker() {
             "ship it 🚀",
             "Lounge/#lounge",
             "/Lounge/lounge",
+            "chatter",
         ),
     ];
 
-    for (line, title, body, tag, route) in cases {
+    for (line, title, body, tag, route, stream) in cases {
         let notification = visible(&line);
         assert_eq!(
             (
@@ -85,6 +92,7 @@ fn formats_captured_ergo_chat_lines_like_the_service_worker() {
                 "conversationTag": tag,
                 "messageId": notification.pushed.as_ref().map(|message| &message.msgid),
                 "messageTime": TIME,
+                "stream": stream,
             })
         );
     }
@@ -119,6 +127,7 @@ fn routes_by_channel_prefix_whatever_nick_the_route_recorded() {
     let route = RouteMeta {
         network_label: "Lounge".into(),
         nickname: "luiz_".into(),
+        account: None,
     };
     let cases = [
         ("luiz", "mel", "/Lounge/@mel"),
@@ -151,6 +160,7 @@ fn percent_encodes_routes_like_encode_uri_component() {
     let route = RouteMeta {
         network_label: "Libera Chat".into(),
         nickname: "weblounge".into(),
+        account: None,
     };
     let line = format!("@time={TIME};msgid=x :mel!m@example.test PRIVMSG #café/ops? :hi");
 
@@ -176,7 +186,7 @@ fn formats_an_invite_without_a_pushed_message() {
     assert_eq!(notification.thread_id, "Lounge/#secret");
     assert_eq!(
         serde_json::to_value(&notification.user_info).expect("serializes"),
-        json!({ "route": "/Lounge/Secret" })
+        json!({ "route": "/Lounge/Secret", "stream": "alert" })
     );
     assert_eq!(notification.pushed, None);
 }
@@ -244,7 +254,7 @@ fn serializes_for_the_platform_boundaries() {
             "title": "mel",
             "body": "Invited you to #lounge",
             "threadId": "Lounge/#lounge",
-            "userInfo": { "route": "/Lounge/lounge" },
+            "userInfo": { "route": "/Lounge/lounge", "stream": "alert" },
             "pushed": null,
         })
     );
@@ -303,5 +313,55 @@ fn leaves_a_count_template_without_a_placeholder_as_written() {
     assert_eq!(
         counted_body("latest", 4, &strings),
         "latest\n· more new messages"
+    );
+}
+
+fn route_for(nickname: &str, account: Option<&str>) -> RouteMeta {
+    RouteMeta {
+        network_label: "Lounge".into(),
+        nickname: nickname.into(),
+        account: account.map(Into::into),
+    }
+}
+
+fn stream_of(text: &str, target: &str, route: &RouteMeta) -> Stream {
+    let line = format!("@time={TIME};msgid=s :mel!m@example.test PRIVMSG {target} :{text}");
+    match notification_for(parse_push_payload(&line).expect("parses"), route) {
+        PreparedNotification::Visible(notification) => notification.user_info.stream,
+        other => panic!("expected a visible notification, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_pushed_channel_line_is_chatter_unless_it_mentions_the_user() {
+    let route = route_for("Luiz_", Some("luiz"));
+    let cases = [
+        ("#lounge", "lunch anyone?", Stream::Chatter),
+        ("#lounge", "LUIZ_: lunch?", Stream::Alert),
+        ("#lounge", "ask luiz, he knows", Stream::Alert),
+        ("#lounge", "luizinho is a word", Stream::Chatter),
+        ("#lounge", "see https://luiz.example.test", Stream::Chatter),
+        ("#lounge", "\u{1}ACTION waves at luiz\u{1}", Stream::Alert),
+        ("luiz_", "are you around?", Stream::Alert),
+    ];
+
+    for (target, text, stream) in cases {
+        assert_eq!(
+            stream_of(text, target, &route),
+            stream,
+            "{target}: {text:?}"
+        );
+    }
+}
+
+#[test]
+fn without_an_account_only_the_nick_mentions() {
+    assert_eq!(
+        stream_of("ask luiz", "#lounge", &route_for("luiz_", None)),
+        Stream::Chatter
+    );
+    assert_eq!(
+        stream_of("ask luiz", "#lounge", &route_for("luiz", None)),
+        Stream::Alert
     );
 }

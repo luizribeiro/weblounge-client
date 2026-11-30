@@ -65,6 +65,8 @@ pub unsafe extern "C" fn weblounge_prepare_notification(
         &RouteMeta {
             network_label: network_label.to_owned(),
             nickname: nickname.to_owned(),
+            // The iOS route record has no account; production's nick is the account (design 41).
+            account: None,
         },
     ))
 }

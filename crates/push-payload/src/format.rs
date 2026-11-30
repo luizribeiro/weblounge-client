@@ -3,7 +3,8 @@
 use std::fmt::Write;
 
 use papo_proto::{Isupport, Prefix};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
+use weblounge_notify_rules::{Stream, mentions_self};
 
 use crate::{ChatPayload, PushEvent};
 
@@ -14,6 +15,17 @@ pub struct RouteMeta {
     pub network_label: String,
     /// The user's nickname on that network.
     pub nickname: String,
+    /// The user's casefolded account, when the route knows it.
+    pub account: Option<String>,
+}
+
+impl RouteMeta {
+    /// Whether `text` mentions the user by Ergo's push rule, by nick or account.
+    fn mentioned_in(&self, text: &str) -> bool {
+        std::iter::once(self.nickname.to_lowercase())
+            .chain(self.account.clone())
+            .any(|name| mentions_self(text, &name))
+    }
 }
 
 /// What a platform does with one push.
@@ -64,6 +76,9 @@ pub struct NotificationData {
     /// The `IRCv3` server time, for chat messages.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_time: Option<String>,
+    /// Which of the conversation's notifications this one is.
+    #[serde(serialize_with = "stream_name")]
+    pub stream: Stream,
 }
 
 /// A pushed chat message in the engine's versioned cache record shape.
@@ -145,6 +160,7 @@ fn chat_notification(
     route: &RouteMeta,
 ) -> PreparedNotification {
     let direct = !is_channel_target(&chat.target);
+    let stream = pushed_stream(direct, route.mentioned_in(&chat.text));
     let buffer = if direct { &chat.sender } else { &chat.target };
     let tag = conversation_tag(&route.network_label, buffer);
     let path = buffer_path(&route.network_label, buffer, direct);
@@ -165,6 +181,7 @@ fn chat_notification(
             conversation_tag: Some(tag.clone()),
             message_id: Some(chat.msgid.clone()),
             message_time: Some(chat.time.clone()),
+            stream,
         },
         thread_id: tag,
         pushed: Some(PushedMessage {
@@ -193,9 +210,26 @@ fn invite_notification(sender: String, channel: &str, route: &RouteMeta) -> Prep
             conversation_tag: None,
             message_id: None,
             message_time: None,
+            stream: Stream::Alert,
         },
         pushed: None,
     }))
+}
+
+/// Ergo pushes a channel line only when it notifies, so one that doesn't mention the user is
+/// chatter: the push path tells them apart without the rules.
+const fn pushed_stream(direct: bool, mention: bool) -> Stream {
+    if direct || mention {
+        Stream::Alert
+    } else {
+        Stream::Chatter
+    }
+}
+
+// serde's `serialize_with` hands the field over by reference.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn stream_name<S: Serializer>(stream: &Stream, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(stream.as_str())
 }
 
 fn conversation_tag(network_label: &str, buffer: &str) -> String {
