@@ -6,6 +6,10 @@ import type { NotifyLevel } from "../../engine/generated/NotifyLevel";
 import type { NotifyRules } from "../../engine/generated/NotifyRules";
 import type { NotifySaveState } from "../../engine/generated/NotifySaveState";
 import type { NotifySource } from "../../engine/generated/NotifySource";
+import {
+  conversationLevelLabel,
+  networkLevelLabel,
+} from "../../notify/notify-levels";
 import { type MessageKey, t } from "../../strings";
 import type { SettingNote } from "./SettingStatus";
 
@@ -46,18 +50,6 @@ export interface NotifyExceptionRow {
   readonly exception: NotifyException;
 }
 
-export const notifyLevels: readonly NotifyLevel[] = [
-  "every",
-  "mentions",
-  "nothing",
-];
-
-const levelLabels: Readonly<Record<NotifyLevel, MessageKey>> = {
-  every: "settings.notify.every",
-  mentions: "settings.notify.mentions",
-  nothing: "settings.notify.nothing",
-};
-
 const sourceLabels: Readonly<Record<NotifySource, MessageKey>> = {
   server: "settings.notify.source.server",
   device: "settings.notify.source.device",
@@ -69,15 +61,6 @@ export function notifyControl(change: NotifyChange): NotifyControl {
 
 export function networkLevel(rules: NotifyRules): NotifyLevel {
   return rules.level ?? rules.default;
-}
-
-/** The phone's segmented control is too narrow for "Mentions & DMs". */
-export function levelLabel(level: NotifyLevel, short = false): string {
-  return t(
-    short && level === "mentions"
-      ? "settings.notify.mentions.short"
-      : levelLabels[level],
-  );
 }
 
 export function sourceLabel(source: NotifySource): string {
@@ -94,10 +77,7 @@ export function sharedSource(
 
 /** A muted channel's mentions still notify, but "Muted" is what its owner chose to see. */
 export function exceptionValue({ muted, level }: NotifyException): string {
-  if (muted || level === null) return t("settings.notify.exception.muted");
-  return level === "mentions"
-    ? t("settings.notify.exception.mentions")
-    : levelLabel(level);
+  return conversationLevelLabel(muted || level === null ? "muted" : level);
 }
 
 export function exceptionName(exception: NotifyException): string {
@@ -155,5 +135,5 @@ export function notifySummary(
   const levels = new Set(networks.map(({ rules }) => networkLevel(rules)));
   if (levels.size > 1) return t("settings.notify.summary.mixed");
   const [level] = levels;
-  return level === undefined ? undefined : levelLabel(level);
+  return level === undefined ? undefined : networkLevelLabel(level);
 }

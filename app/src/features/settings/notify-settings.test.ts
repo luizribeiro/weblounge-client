@@ -10,7 +10,6 @@ import {
   exceptionName,
   exceptionRows,
   exceptionValue,
-  levelLabel,
   levelNote,
   networkLevel,
   notifyControl,
@@ -25,13 +24,6 @@ describe("notify settings", () => {
     expect(
       networkLevel(notifyRules({ default: "mentions", level: "nothing" })),
     ).toBe("nothing");
-  });
-
-  it("shortens only the mentions label for the phone", () => {
-    expect(levelLabel("mentions")).toBe("Mentions & DMs");
-    expect(levelLabel("mentions", true)).toBe("Mentions");
-    expect(levelLabel("every", true)).toBe("Every message");
-    expect(levelLabel("nothing", true)).toBe("Nothing");
   });
 
   it("names and values each exception as the mockup does", () => {

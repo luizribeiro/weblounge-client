@@ -1,14 +1,9 @@
 import { createUniqueId, Show } from "solid-js";
 import type { NotifyLevel } from "../../engine/generated/NotifyLevel";
+import { NOTIFY_LEVELS, networkLevelLabel } from "../../notify/notify-levels";
 import { platformEnvironment } from "../../platform/environment";
 import { t } from "../../strings";
-import {
-  levelLabel,
-  levelNote,
-  type NetworkNotify,
-  networkLevel,
-  notifyLevels,
-} from "./notify-settings";
+import { levelNote, type NetworkNotify, networkLevel } from "./notify-settings";
 import { SegmentedChoice } from "./SegmentedChoice";
 import rowStyles from "./SettingRow.module.css";
 import { SettingStatus } from "./SettingStatus";
@@ -46,7 +41,7 @@ export function NotifyLevelRow(props: NotifyLevelRowProps) {
           describedBy={
             note() === undefined ? descriptionId : `${descriptionId} ${noteId}`
           }
-          label={(level) => levelLabel(level, phone())}
+          label={(level) => networkLevelLabel(level, phone())}
           labelledBy={
             props.label === undefined
               ? props.titleId
@@ -55,7 +50,7 @@ export function NotifyLevelRow(props: NotifyLevelRowProps) {
           onChange={props.onChange}
           stretch
           value={networkLevel(props.network.rules)}
-          values={notifyLevels}
+          values={NOTIFY_LEVELS}
         />
         <span class={rowStyles.description} id={descriptionId}>
           {t(
