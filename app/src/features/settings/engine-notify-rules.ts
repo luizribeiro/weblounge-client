@@ -9,6 +9,7 @@ import {
   type EngineClient,
   EngineCommandError,
 } from "../../engine/EngineClient";
+import type { EngineMessageKey } from "../../engine/generated/EngineMessageKey";
 import type { NetworkId } from "../../engine/generated/NetworkId";
 import type { NetworkProjection } from "../../engine/generated/NetworkProjection";
 import type { NotifyChange } from "../../engine/generated/NotifyChange";
@@ -69,23 +70,28 @@ export function createEngineNotifyRules(
       }),
     );
   });
-  const onChange = (networkId: NetworkId, change: NotifyChange) => {
+  const onChange = async (
+    networkId: NetworkId,
+    change: NotifyChange,
+  ): Promise<EngineMessageKey | undefined> => {
     const client = options.client();
-    if (client === undefined) return;
+    if (client === undefined) return undefined;
     setRefusals((current) => withEntry(current, networkId, undefined));
-    void client
-      .send({
+    try {
+      await client.send({
         id: crypto.randomUUID(),
         request: { type: "change_notify", network_id: networkId, change },
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof EngineCommandError)) return;
-        const refusal: NotifyRefusal = {
-          control: notifyControl(change),
-          messageKey: error.rejection.message_key,
-        };
-        setRefusals((current) => withEntry(current, networkId, refusal));
       });
+      return undefined;
+    } catch (error: unknown) {
+      if (!(error instanceof EngineCommandError)) return undefined;
+      const refusal: NotifyRefusal = {
+        control: notifyControl(change),
+        messageKey: error.rejection.message_key,
+      };
+      setRefusals((current) => withEntry(current, networkId, refusal));
+      return refusal.messageKey;
+    }
   };
   const networks = createMemo(() =>
     options.networks().flatMap((network): NetworkNotify[] => {

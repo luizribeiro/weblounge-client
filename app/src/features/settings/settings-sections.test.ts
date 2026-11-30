@@ -47,7 +47,7 @@ function page(status: PageSwitchStatus | undefined): NotificationSwitch {
 function notifyOn(level: "every" | "nothing" | null): NotifySettings {
   return {
     networks: [networkNotify({ rules: notifyRules({ level }) })],
-    onChange: () => {},
+    onChange: async () => undefined,
   };
 }
 
@@ -194,7 +194,7 @@ describe("settings sections", () => {
     expect(
       shownIn("tauri-desktop", undefined, false, {
         networks: [],
-        onChange: () => {},
+        onChange: async () => undefined,
       }),
     ).toEqual(["appearance", "about"]);
   });

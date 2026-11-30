@@ -73,12 +73,16 @@ describe("createEngineNotifyRules", () => {
     ]);
   });
 
-  it("sends a change to the engine without applying it itself", () => {
+  it("sends a change to the engine without applying it itself", async () => {
     const { emit, notify, sent } = setup();
     emit({ type: "notify_rules_changed", network_id: 1, rules: notifyRules() });
 
-    notify().onChange(1, { kind: "network_level", level: "nothing" });
+    const accepted = notify().onChange(1, {
+      kind: "network_level",
+      level: "nothing",
+    });
 
+    await expect(accepted).resolves.toBeUndefined();
     expect(sent.at(-1)?.request).toEqual({
       type: "change_notify",
       network_id: 1,
@@ -93,17 +97,16 @@ describe("createEngineNotifyRules", () => {
     );
     emit({ type: "notify_rules_changed", network_id: 1, rules: notifyRules() });
 
-    notify().onChange(1, {
+    const refused = notify().onChange(1, {
       kind: "reset",
       conversation: { kind: "channel", name: "#random" },
     });
 
-    await vi.waitFor(() =>
-      expect(notify().networks[0]?.refusal).toEqual({
-        control: "exceptions",
-        messageKey: "engine.notify_rules_full",
-      }),
-    );
+    await expect(refused).resolves.toBe("engine.notify_rules_full");
+    expect(notify().networks[0]?.refusal).toEqual({
+      control: "exceptions",
+      messageKey: "engine.notify_rules_full",
+    });
   });
 
   it("clears a network's refusal when the next change is sent", async () => {

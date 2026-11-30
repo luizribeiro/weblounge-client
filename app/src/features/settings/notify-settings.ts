@@ -31,7 +31,11 @@ export interface NetworkNotify {
 /** Every connected network's rules, in the order the networks are listed. */
 export interface NotifySettings {
   readonly networks: readonly NetworkNotify[];
-  readonly onChange: (networkId: NetworkId, change: NotifyChange) => void;
+  /** Resolves to the engine's reason when it refuses the change. */
+  readonly onChange: (
+    networkId: NetworkId,
+    change: NotifyChange,
+  ) => Promise<EngineMessageKey | undefined>;
 }
 
 /** The rules to show, once at least one network's have loaded. */
