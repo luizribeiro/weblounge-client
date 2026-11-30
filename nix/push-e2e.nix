@@ -31,9 +31,12 @@ let
       })
     ];
   });
+  # The store and binary caches keep this output until an input changes, so its certificates
+  # must outlive every run that reuses it.
+  certificateDays = "36500";
   pki = pkgs.runCommand "weblounge-push-e2e-pki" { nativeBuildInputs = [ pkgs.openssl ]; } ''
     mkdir -p $out
-    openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
+    openssl req -x509 -newkey rsa:2048 -nodes -days ${certificateDays} \
       -subj /CN=weblounge-push-e2e-ca \
       -keyout $out/ca.key -out $out/ca.crt
 
@@ -44,7 +47,7 @@ let
       openssl req -newkey rsa:2048 -nodes -subj "/CN=$host" \
         -addext "subjectAltName=$subject_alt_name" \
         -keyout "$out/$name.key" -out "$out/$name.csr"
-      openssl x509 -req -days 2 -in "$out/$name.csr" \
+      openssl x509 -req -days ${certificateDays} -in "$out/$name.csr" \
         -CA $out/ca.crt -CAkey $out/ca.key -CAcreateserial \
         -copy_extensions copy -out "$out/$name.crt"
     }
