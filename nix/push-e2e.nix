@@ -236,12 +236,20 @@ pkgs.testers.runNixOSTest {
                 max-bytes = 4096;
                 max-lines = 100;
               };
+              metadata = {
+                enabled = true;
+                private-key-prefixes = [ "weblounge.org/" ];
+              };
               webpush = {
                 enabled = true;
                 timeout = "5s";
                 delay = "0s";
                 subscriber = "https://app.test/";
                 max-subscriptions = 10;
+                notify-rules = {
+                  enabled = true;
+                  default-level = "every";
+                };
               };
               languages.enabled = false;
               api = {

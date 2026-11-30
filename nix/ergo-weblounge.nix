@@ -41,6 +41,8 @@ let
           .datastore.sqlite.enabled = true |
           .webpush.enabled = true |
           .webpush.subscriber = "https://weblounge.local" |
+          .webpush.notify-rules = {"enabled": true, "default-level": "every"} |
+          .metadata.private-key-prefixes = ["weblounge.org/"] |
           .languages.enabled = false |
           .api.enabled = true |
           .api.listener = "127.0.0.1:18088" |

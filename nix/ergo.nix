@@ -43,6 +43,7 @@ let
       .history.persistent.enabled = false |
       .history.retention.allow-individual-delete = true |
       .history.tagmsg-storage.whitelist += ["+draft/unreact", "+unreact"] |
+      .metadata.private-key-prefixes = ["weblounge.org/"] |
       .languages.enabled = false |
       .api.enabled = true |
       .api.listener = "127.0.0.1:8089" |
