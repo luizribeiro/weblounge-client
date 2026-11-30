@@ -1,5 +1,6 @@
 use super::{CommandArgumentKind, CommandArgumentSpec, InputError};
 use crate::commands::arguments::{CommandArg, ParseContext, Tokens};
+use crate::notify::NotifyLevel;
 
 macro_rules! word_argument {
     ($name:ident, $kind:ident) => {
@@ -20,6 +21,24 @@ macro_rules! word_argument {
 word_argument!(Nick, Nick);
 word_argument!(Target, Target);
 word_argument!(CommandName, CommandName);
+
+/// `/notify`'s level; `None` (written `default`) follows the network.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct NotifyLevelChoice(pub(crate) Option<NotifyLevel>);
+
+impl CommandArg for NotifyLevelChoice {
+    const KIND: CommandArgumentKind = CommandArgumentKind::NotifyLevel;
+    fn parse(tokens: &mut Tokens<'_>, _: &ParseContext<'_>) -> Result<Self, InputError> {
+        let level = match tokens.word().ok_or(InputError::MissingArgument)? {
+            "every" => Some(NotifyLevel::Every),
+            "mentions" => Some(NotifyLevel::Mentions),
+            "nothing" => Some(NotifyLevel::Nothing),
+            "default" => None,
+            _ => return Err(InputError::NotifyLevel),
+        };
+        Ok(Self(level))
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Text(pub(crate) String);
@@ -124,7 +143,10 @@ fn comma_list(tokens: &mut Tokens<'_>) -> Result<Vec<String>, InputError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Channel, ChannelList, CommandArg, NickList, ParseContext, Text, Tokens};
+    use super::{
+        Channel, ChannelList, CommandArg, NickList, NotifyLevelChoice, ParseContext, Text, Tokens,
+    };
+    use crate::notify::NotifyLevel;
 
     #[test]
     fn defaults_channel_without_consuming_text() {
@@ -159,6 +181,23 @@ mod tests {
             NickList::parse(&mut Tokens::new(" , "), &context),
             Err(super::InputError::MissingArgument)
         );
+    }
+
+    #[test]
+    fn notify_levels_parse_their_words_and_refuse_others() {
+        let context = ParseContext { chantypes: "#&" };
+        let parse = |input| NotifyLevelChoice::parse(&mut Tokens::new(input), &context);
+        assert_eq!(
+            parse("every #ops"),
+            Ok(NotifyLevelChoice(Some(NotifyLevel::Every)))
+        );
+        assert_eq!(
+            parse("nothing"),
+            Ok(NotifyLevelChoice(Some(NotifyLevel::Nothing)))
+        );
+        assert_eq!(parse("default"), Ok(NotifyLevelChoice(None)));
+        assert_eq!(parse("loud"), Err(super::InputError::NotifyLevel));
+        assert_eq!(parse(""), Err(super::InputError::MissingArgument));
     }
 
     #[test]

@@ -37,6 +37,7 @@ export const ENGINE_MESSAGE_KEYS = [
   "engine.notify_conversation_not_open",
   "engine.notify_conversation_required",
   "engine.notify_direct_level",
+  "engine.notify_level_unknown",
   "engine.notify_rules_full",
   "engine.notify_rules_newer_format",
   "engine.offline",

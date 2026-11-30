@@ -29,6 +29,7 @@ pub(crate) enum InputError {
     MissingArgument,
     UnexpectedArgument,
     UnknownCommand(String),
+    NotifyLevel,
 }
 
 impl InputError {
@@ -38,6 +39,7 @@ impl InputError {
             Self::MissingArgument => EngineMessageKey::ComposerMissingArgument,
             Self::UnexpectedArgument => EngineMessageKey::ComposerUnexpectedArgument,
             Self::UnknownCommand(_) => EngineMessageKey::ComposerUnknownCommand,
+            Self::NotifyLevel => EngineMessageKey::NotifyLevelUnknown,
         }
     }
 }

@@ -14,6 +14,7 @@ const argumentKinds = enumValues<CommandArgumentKind>({
   target: true,
   text: true,
   command_name: true,
+  notify_level: true,
 });
 const permissions = enumValues<CommandPermission>({
   anyone: true,

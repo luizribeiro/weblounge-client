@@ -2,7 +2,9 @@ use super::{
     CommandPermission, CommandRequirement, CommandSpec, CommandSurface, CompletionPriority,
     ConfirmPolicy, InputError,
     arguments::{CommandArg, ParseContext, Tokens},
-    values::{Channel, ChannelList, CommandName, KeyList, Nick, NickList, Target, Text},
+    values::{
+        Channel, ChannelList, CommandName, KeyList, Nick, NickList, NotifyLevelChoice, Target, Text,
+    },
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, weblounge_command_derive::Command)]
@@ -164,6 +166,14 @@ pub(crate) enum Command {
     )]
     Unmute { conversation: Option<Target> },
     #[command(
+        name = "notify", aliases = [], usage = "cmd.notify.usage",
+        description = "cmd.notify.description", surfaces = ["Slash"]
+    )]
+    Notify {
+        level: NotifyLevelChoice,
+        conversation: Option<Target>,
+    },
+    #[command(
         name = "identify", aliases = ["id"], usage = "cmd.identify.usage",
         description = "cmd.identify.description", surfaces = ["Slash"], secret
     )]
@@ -195,7 +205,7 @@ mod tests {
             .expect("join exists");
         assert_eq!(join.aliases, ["j"]);
         assert_eq!(join.arguments[0].kind, CommandArgumentKind::ChannelList);
-        assert_eq!(specs.len(), 28);
+        assert_eq!(specs.len(), 29);
         assert!(
             specs
                 .iter()

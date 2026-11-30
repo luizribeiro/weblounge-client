@@ -74,6 +74,43 @@ async fn mute_and_unmute_the_conversation_typed_in_or_named() {
 }
 
 #[tokio::test]
+async fn notify_sets_a_channel_level_and_default_follows_the_network_again() {
+    let mut session = Session::new();
+    session.connect_with_device_rules("").await;
+    let ops = session.join("#ops").await;
+    let server = session.server_buffer();
+
+    session.submit(ops, "/notify every");
+    assert_eq!(session.rules_saved().await.exceptions.len(), 1);
+    assert_eq!(session.device_rules().await, "1 a=#ops");
+
+    session.submit(server, "/notify nothing #ops");
+    session.rules_saved().await;
+    assert_eq!(session.device_rules().await, "1 n=#ops");
+
+    session.submit(ops, "/notify default");
+    assert!(session.rules_saved().await.exceptions.is_empty());
+    assert_eq!(session.device_rules().await, "");
+}
+
+#[tokio::test]
+async fn notify_refuses_a_level_for_a_direct_message_or_an_unknown_word() {
+    let mut session = Session::new();
+    session.connect_with_device_rules("").await;
+    let ops = session.join("#ops").await;
+    session.direct_message_from("bender").await;
+
+    assert_eq!(
+        rejection(&session.submit(ops, "/notify every bender")),
+        Some(EngineMessageKey::NotifyDirectLevel)
+    );
+    assert_eq!(
+        rejection(&session.submit(ops, "/notify loud")),
+        Some(EngineMessageKey::NotifyLevelUnknown)
+    );
+}
+
+#[tokio::test]
 async fn mute_refuses_what_is_not_an_open_conversation() {
     let mut session = Session::new();
     session.connect_with_device_rules("").await;

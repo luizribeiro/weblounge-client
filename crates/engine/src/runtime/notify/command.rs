@@ -4,13 +4,17 @@ use tokio::sync::mpsc;
 
 use super::super::{RunningNetwork, RuntimeState, lock, rejected_command};
 use crate::{
-    BufferId, EngineMessageKey, EngineToUi, commands::Command, name_key::NameKey,
-    notify::NotifyChange,
+    BufferId, EngineMessageKey, EngineToUi,
+    commands::Command,
+    name_key::NameKey,
+    notify::{NotifyChange, NotifyLevel},
 };
 
 /// What `/mute`, `/unmute` and `/notify` change (design 41).
 enum NotifyCommand {
     Mute(bool),
+    /// A channel's own level; `None` follows the network again.
+    Level(Option<NotifyLevel>),
 }
 
 impl NotifyCommand {
@@ -19,6 +23,10 @@ impl NotifyCommand {
         let (command, conversation) = match command {
             Command::Mute { conversation } => (Self::Mute(true), conversation),
             Command::Unmute { conversation } => (Self::Mute(false), conversation),
+            Command::Notify {
+                level,
+                conversation,
+            } => (Self::Level(level.0), conversation),
             _ => return None,
         };
         Some((command, conversation.map(|target| target.0)))
@@ -51,6 +59,7 @@ pub(in crate::runtime) fn run(
     };
     let change = match command {
         NotifyCommand::Mute(muted) => NotifyChange::Mute { buffer_id, muted },
+        NotifyCommand::Level(level) => NotifyChange::ConversationLevel { buffer_id, level },
     };
     super::change(state, outbound, command_id, network_id, &change)
 }

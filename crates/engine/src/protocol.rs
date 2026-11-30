@@ -72,6 +72,7 @@ engine_message_keys! {
     NotifyConversationNotOpen => "engine.notify_conversation_not_open",
     NotifyConversationRequired => "engine.notify_conversation_required",
     NotifyDirectLevel => "engine.notify_direct_level",
+    NotifyLevelUnknown => "engine.notify_level_unknown",
     NotifyRulesFull => "engine.notify_rules_full",
     NotifyRulesNewerFormat => "engine.notify_rules_newer_format",
     Offline => "engine.offline",

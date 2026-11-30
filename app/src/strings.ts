@@ -78,6 +78,8 @@ export const messages = {
   "cmd.op.usage": "/op <nicks>",
   "cmd.part.confirmation_action": "Leave",
   "cmd.part.confirmation_prompt": "Leave {text}?",
+  "cmd.notify.description": "Choose what a conversation notifies you about",
+  "cmd.notify.usage": "/notify <level> [conversation]",
   "cmd.part.description": "Leave a channel",
   "cmd.part.menu": "Leave channel",
   "cmd.part.usage": "/part [channel] [reason]",
@@ -239,6 +241,7 @@ export const messages = {
   "engine.notify_conversation_required":
     "Only channels and direct messages can be muted.",
   "engine.notify_direct_level": "Direct messages only have Mute.",
+  "engine.notify_level_unknown": "Choose every, mentions, nothing or default.",
   "engine.notify_rules_full":
     "Too many exceptions on this network. Reset one first.",
   "engine.notify_rules_newer_format": "Set by a newer weblounge.",

@@ -19,6 +19,7 @@ pub enum CommandArgumentKind {
     Target,
     Text,
     CommandName,
+    NotifyLevel,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, TS)]
