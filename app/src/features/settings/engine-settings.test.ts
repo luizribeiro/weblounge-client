@@ -1,14 +1,9 @@
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { switchesOn } from "../../engine/app-settings-fixture";
-import type { EngineClient } from "../../engine/EngineClient";
 import type { Settings } from "../../engine/generated/Settings";
-import type {
-  CommandResult,
-  EngineClientMessage,
-  EngineRequestEnvelope,
-} from "../../engine/protocol";
 import { createEngineSettings } from "./engine-settings";
+import { fakeEngineClient } from "./fake-engine-client";
 
 const night: Settings = {
   app: {
@@ -25,32 +20,13 @@ const lounge: Settings = {
   },
 };
 
-function fakeClient() {
-  const listeners = new Set<(message: EngineClientMessage) => void>();
-  const sent: EngineRequestEnvelope[] = [];
-  const client: Pick<EngineClient, "subscribe" | "send"> = {
-    subscribe(listener: (message: EngineClientMessage) => void) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    send(request: EngineRequestEnvelope): Promise<CommandResult> {
-      sent.push(request);
-      return Promise.resolve({ type: "command_result", id: request.id });
-    },
-  };
-  const emit = (message: EngineClientMessage) => {
-    for (const listener of listeners) listener(message);
-  };
-  return { client, emit, sent };
-}
-
 function setup() {
-  const engine = fakeClient();
+  const engine = fakeEngineClient();
   const onAppearance = vi.fn();
   const [started, setStarted] = createSignal(false);
   const { settings, dispose } = createRoot((dispose) => ({
     settings: createEngineSettings({
-      client: () => engine.client as EngineClient,
+      client: () => engine.client,
       started,
       onAppearance,
     }),
