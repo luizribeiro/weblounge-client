@@ -3005,6 +3005,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "weblounge-command-derive",
+ "weblounge-notify-rules",
  "weblounge-ts-export",
 ]
 

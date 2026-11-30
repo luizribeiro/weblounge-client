@@ -25,6 +25,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 ts-rs.workspace = true
 weblounge-command-derive = { path = "../command-derive" }
+weblounge-notify-rules = { path = "../notify-rules" }
 
 [dev-dependencies]
 papo-testing.workspace = true
