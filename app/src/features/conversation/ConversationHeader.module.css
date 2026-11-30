@@ -5,7 +5,9 @@
   display: grid;
   flex: 0 0 48px;
   gap: 10px;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  grid-template-columns: 34px minmax(0, 1fr);
   height: 48px;
   padding-inline: 10px;
 }
@@ -73,6 +75,7 @@
   width: auto;
 }
 
+.iconButton[aria-expanded="true"],
 .memberButton[aria-pressed="true"] {
   background: var(--wl-color-selection);
   color: var(--wl-color-selection-fg);

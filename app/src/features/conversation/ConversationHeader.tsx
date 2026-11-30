@@ -1,8 +1,10 @@
-import type { JSX } from "solid-js";
+import { type JSX, Show } from "solid-js";
 import type { BufferSyncPresentation } from "../../engine/buffer-sync";
 import type { PeerPresence } from "../../engine/protocol";
 import { t } from "../../strings";
 import { Line } from "../../ui/Line";
+import { NotifyBell } from "../notifications/NotifyBell";
+import type { BellView } from "../notifications/notify-menu";
 import styles from "./ConversationHeader.module.css";
 import { ConversationTitle } from "./ConversationTitle";
 import { DirectPresence } from "./DirectPresence";
@@ -22,6 +24,7 @@ interface ConversationHeaderProps {
   readonly membersTooltip: string;
   readonly memberCount?: number | undefined;
   readonly membersPressed?: boolean | undefined;
+  readonly bell?: BellView | undefined;
   readonly dragRegion?: "deep" | undefined;
   readonly windowControlsInset?: boolean | undefined;
   readonly onToggleSidebar: JSX.EventHandler<HTMLButtonElement, MouseEvent>;
@@ -61,6 +64,16 @@ export function ConversationHeader(props: ConversationHeaderProps) {
           sinceMs={props.peer?.sinceMs}
         />
       </div>
+      <Show when={props.bell}>
+        {(bell) => (
+          <NotifyBell
+            class={styles.iconButton}
+            menuLabel={bell().menuLabel}
+            sections={bell().sections}
+            state={bell().state}
+          />
+        )}
+      </Show>
       {props.memberCount !== undefined && (
         <button
           aria-label={t("conversation.toggle_members")}

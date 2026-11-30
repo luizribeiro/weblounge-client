@@ -96,3 +96,56 @@ it("names a DM peer's presence and drops it when the pane leaves the DM", () => 
   expect(screen.getByRole("heading", { name: "#lounge" })).toBeVisible();
   expect(container.querySelector("[data-direct-presence]")).toBeNull();
 });
+
+it("keeps the bell, and its focus, when the conversation's rule changes", () => {
+  const [state, setState] = createSignal<"every" | "mentions">("every");
+  render(() => (
+    <ConversationHeader
+      bell={{ state: state(), menuLabel: "Notifications", sections: () => [] }}
+      membersTooltip="Toggle member list"
+      onToggleMembers={() => {}}
+      onToggleSidebar={() => {}}
+      sidebarTooltip="Toggle channel list"
+      sync={() => ({ interrupted: false, progressing: false })}
+      title="#ops"
+    />
+  ));
+  const bell = screen.getByRole("button", {
+    name: "Notifications: Every message",
+  });
+  bell.focus();
+
+  setState("mentions");
+
+  expect(bell).toHaveAccessibleName("Notifications: Mentions only");
+  expect(bell).toHaveFocus();
+});
+
+it("puts the notification bell before the member list toggle", () => {
+  render(() => (
+    <ConversationHeader
+      bell={{
+        state: "mentions",
+        menuLabel: "Notifications for #ops",
+        sections: () => [],
+      }}
+      membersTooltip="Toggle member list"
+      memberCount={3}
+      onToggleMembers={() => {}}
+      onToggleSidebar={() => {}}
+      sidebarTooltip="Toggle channel list"
+      sync={() => ({ interrupted: false, progressing: false })}
+      title="#ops"
+    />
+  ));
+
+  expect(
+    screen
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label")),
+  ).toEqual([
+    "Toggle channel list",
+    "Notifications: Mentions only",
+    "Toggle member list",
+  ]);
+});
