@@ -606,3 +606,48 @@ it("shows no mark while a channel follows its network", () => {
   expect(row).not.toHaveAttribute("data-notify-mark");
   expect(row.querySelector("[data-icon]")).not.toBeInTheDocument();
 });
+
+it.each([
+  [false, "Mute"],
+  [true, "Unmute"],
+] as const)(
+  "reveals three actions and closes after tapping the middle one (muted: %s)",
+  (muted, action) => {
+    const toggleMute = vi.fn();
+    const Harness = () => {
+      const [revealed, setRevealed] = createSignal(false);
+      return (
+        <MobileChatRow
+          buffer={buffer({
+            notify: { effective: "every", set: null, network: "every", muted },
+          })}
+          onOpen={vi.fn()}
+          onReset={() => setRevealed(false)}
+          onReveal={() => setRevealed(true)}
+          onToggleMute={toggleMute}
+          previews={true}
+          revealed={revealed()}
+        />
+      );
+    };
+    const { container } = render(Harness);
+    const wrapper = mobileRowWrapper(container);
+
+    fireEvent.pointerDown(wrapper, pointer(390, 100, 0));
+    fireEvent.pointerMove(wrapper, pointer(10, 101, 100));
+    fireEvent.pointerUp(wrapper, pointer(10, 101, 150));
+
+    expect(wrapper).toHaveAttribute("data-swipe-state", "revealed");
+    expect(wrapper.style.getPropertyValue("--wl-mobile-row-offset")).toBe(
+      `${mobileRowRevealWidth(3)}px`,
+    );
+    expect(
+      [...wrapper.querySelectorAll("[data-swipe-action]")].map(
+        (button) => button.textContent,
+      ),
+    ).toEqual(["Read", action, "Leave"]);
+    fireEvent.click(screen.getByRole("button", { name: action }));
+    expect(toggleMute).toHaveBeenCalledOnce();
+    expect(wrapper).toHaveAttribute("data-swipe-state", "closed");
+  },
+);

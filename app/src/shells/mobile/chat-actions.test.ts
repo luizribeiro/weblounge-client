@@ -1,12 +1,46 @@
 import { describe, expect, it } from "vitest";
+import type { ConversationNotify } from "../../engine/generated/ConversationNotify";
 import { chatSwipeActions } from "./chat-actions";
 
+const following: ConversationNotify = {
+  effective: "every",
+  set: null,
+  network: "every",
+  muted: false,
+};
+const muted: ConversationNotify = { ...following, muted: true };
+
 describe("phone chat-row swipe actions", () => {
-  it("offers Read and Leave on a channel", () => {
-    expect(chatSwipeActions({ kind: "channel" })).toEqual(["read", "leave"]);
+  it("offers Read, Mute and Leave on a channel", () => {
+    expect(chatSwipeActions({ kind: "channel", notify: following })).toEqual([
+      "read",
+      "mute",
+      "leave",
+    ]);
   });
 
-  it("offers Read and Close on a direct message", () => {
-    expect(chatSwipeActions({ kind: "direct" })).toEqual(["read", "close"]);
+  it("offers Read, Mute and Close on a direct message", () => {
+    expect(chatSwipeActions({ kind: "direct", notify: following })).toEqual([
+      "read",
+      "mute",
+      "close",
+    ]);
+  });
+
+  it("offers Unmute on a muted row", () => {
+    expect(chatSwipeActions({ kind: "channel", notify: muted })).toEqual([
+      "read",
+      "unmute",
+      "leave",
+    ]);
+    expect(chatSwipeActions({ kind: "direct", notify: muted })).toEqual([
+      "read",
+      "unmute",
+      "close",
+    ]);
+  });
+
+  it("leaves Mute out until the network's rules load", () => {
+    expect(chatSwipeActions({ kind: "channel" })).toEqual(["read", "leave"]);
   });
 });

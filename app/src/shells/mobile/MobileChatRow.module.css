@@ -43,6 +43,11 @@
   background: var(--wl-color-accent);
 }
 
+.muteAction {
+  background: var(--wl-color-muted);
+  color: var(--wl-color-surface);
+}
+
 .closeAction {
   background: var(--wl-color-error);
 }

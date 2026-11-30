@@ -15,6 +15,7 @@ import { claimHorizontalTouchMove } from "../../platform/touch-move-lock";
 import { type MessageKey, t } from "../../strings";
 import { formatTime } from "../../ui/format-time";
 import { AtIcon } from "../../ui/icons/AtIcon";
+import { BellIcon } from "../../ui/icons/BellIcon";
 import { BellOffIcon } from "../../ui/icons/BellOffIcon";
 import { CloseIcon } from "../../ui/icons/CloseIcon";
 import { LeaveIcon } from "../../ui/icons/LeaveIcon";
@@ -51,6 +52,7 @@ interface MobileChatRowProps {
   readonly onReveal?: (() => void) | undefined;
   readonly onReset?: (() => void) | undefined;
   readonly onMarkRead?: (() => void) | undefined;
+  readonly onToggleMute?: (() => void) | undefined;
   readonly onRequestClose?: (() => void) | undefined;
   readonly onRequestActions?:
     | ((rect: DOMRect, invoker: HTMLButtonElement) => void)
@@ -73,6 +75,7 @@ export function MobileChatRow(props: MobileChatRowProps) {
   const revealWidth = () => mobileRowRevealWidth(actions().length);
   const runAction = (action: ChatSwipeAction) => {
     if (action === "read") props.onMarkRead?.();
+    else if (action === "mute" || action === "unmute") props.onToggleMute?.();
     else props.onRequestClose?.();
   };
   const clearLongPress = () => {
@@ -322,12 +325,16 @@ export function MobileChatRow(props: MobileChatRowProps) {
 
 const actionLabels = {
   read: "mobile.action.read",
+  mute: "notify.mute",
+  unmute: "notify.unmute",
   leave: "mobile.action.leave",
   close: "mobile.action.close",
 } as const satisfies Record<ChatSwipeAction, MessageKey>;
 
 const actionIcons = {
   read: ReadIcon,
+  mute: BellOffIcon,
+  unmute: BellIcon,
   leave: LeaveIcon,
   close: CloseIcon,
 } as const satisfies Record<
@@ -337,6 +344,8 @@ const actionIcons = {
 
 const actionClass: Readonly<Record<ChatSwipeAction, string | undefined>> = {
   read: styles.readAction,
+  mute: styles.muteAction,
+  unmute: styles.muteAction,
   leave: styles.closeAction,
   close: styles.closeAction,
 };
