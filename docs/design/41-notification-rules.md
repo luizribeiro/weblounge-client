@@ -261,6 +261,31 @@ trusts server storage only with this token, which therefore also promises privac
   device takes over with what it holds. A PART that lands before the rules have loaded keeps
   the channel's exception, since there are no rules yet to edit.
 
+### Engine behaviour settled in step 7
+
+- **Before the rules load** counts follow Mentions & DMs with no exceptions, what stock Ergo
+  pushes; once a network's rules load, every count is derived again.
+- **Projection.** Each `BufferProjection` carries `mentions` (unread mentions whose outcome isn't
+  `Silent`; in a DM every unread line that isn't), `notifying` (the app badge's share, N5),
+  `tab_count` (the tab's share, N9) and `quiet` (muted with no notifying mention, design's
+  `Quiet` badge). The row shows a quiet badge kind, labelled "N unread, muted", in the plain look
+  until step 9 greys it.
+- **The tab reads N9 literally.** Levels don't touch it: a channel on Nothing, or a DM while the
+  network is on Nothing, still counts there unless muted. Muted conversations also stop turning
+  the tab yellow.
+- **Notifiable messages** are the live messages whose unread stub's outcome isn't `Silent`, so
+  own, read, duplicate and early-deleted messages stay out exactly as they do from the counts.
+  The page posts chatter like a mention until stacking, and its "N new messages" suffix counts
+  `notifying`.
+- **Classifier.** Besides the nick and account folded with the server's casemapping, the plainly
+  lowercased spelling of each also counts: under rfc1459 `[` folds to `{` while people type the
+  nick as shown, and `mentions_self` only lowercases the text. This differs from Ergo's push for
+  such nicks on an rfc1459 Ergo, which weblounge.org isn't.
+- **Commands** (moved here from step 9 so the journeys can drive the rules): `/mute`, `/unmute`
+  and `/notify <level> [conversation]` act on the conversation typed in or an open one named; one
+  that isn't open answers "Open that conversation first", an unknown level lists the four. They
+  use `ChangeNotify`, so they work offline while the rules live on the device.
+
 ### Stacking
 
 - `Chatter` from one conversation shares one notification, replaced as lines arrive, with design
@@ -324,10 +349,11 @@ journey.
    drops the oldest, possibly a DM) to 1000. The relay's nginx limits need no change (Server asks).
 6. **Engine rules.** Source detection, read/subscribe/write/coalesce, device fallback, requests
    and events, the visibility check.
-7. **Engine counts.** Read model and app badge (N5), `Quiet` badges, the classifier swap,
+7. **Engine counts.** Read model and app badge (N5), `Quiet` badges, the classifier swap, the
+   `/mute` `/unmute` `/notify` commands (moved from step 9),
    `NotifiableMessageReceived` outcomes. Visible in the sidebar and badge, so it ships a journey.
 8. **Settings → Notifications**: level and Exceptions, desktop and phone.
-9. **Desktop**: sidebar look, context-menu items, header bell, commands, palette.
+9. **Desktop**: sidebar look, context-menu items, header bell, palette.
 10. **Phone**: swipe Mute, long-press sheet, Notifications picker page.
 11. **Stacking**: service worker, page and NSE; then device check V8.
 
