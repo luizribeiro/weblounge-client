@@ -19,7 +19,7 @@ pub use fold::{
     ChatRecord, FoldEvent, FoldedBody, FoldedItem, RecordBody, SplitServers, TimelineRecord, Who,
     fold,
 };
-pub(crate) use mentions::{MentionVocabulary, nick_tokens};
+pub(crate) use mentions::MentionVocabulary;
 pub use patch::{
     AppliedTimeline, GeometryClass, TimelineChange, TimelineDiff, apply_timeline_change, diff,
 };

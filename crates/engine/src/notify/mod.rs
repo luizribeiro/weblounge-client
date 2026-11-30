@@ -5,6 +5,7 @@
 pub(crate) mod device;
 mod edit;
 mod effective;
+mod mention;
 mod network;
 mod source;
 mod sync;
@@ -12,6 +13,7 @@ mod view;
 
 pub(crate) use edit::Edit;
 pub(crate) use effective::EffectiveRules;
+pub(crate) use mention::mentions_self;
 pub(crate) use network::NetworkRules;
 pub(crate) use source::Source;
 use sync::RulesSync;

@@ -31,7 +31,7 @@ use crate::{
         Actor, ChatRecord, FoldEvent, FoldedBody, GapProjection, ItemBody, LineEvent,
         LocalCalendar, LocalDay, MemberRank, MentionVocabulary, ModeMeaning, ModeProjection,
         OrderKey, Person, RecordBody, Subject, SystemLine, SystemProjection, TimelineItem,
-        TimelineRecord, diff, fold, nick_tokens,
+        TimelineRecord, diff, fold,
     },
 };
 
@@ -4464,7 +4464,7 @@ impl NetworkModel {
                 &incoming.author,
             ),
             highlighted: incoming.authorship != MessageAuthorship::Own
-                && matches_highlight_rules(&incoming.text, state),
+                && crate::notify::mentions_self(&incoming.text, state),
             mentions: None,
             unverified_sender: unverified_sender(incoming, state, identity, identity_disagrees),
             reactions: incoming
@@ -5741,19 +5741,6 @@ fn nonempty_reactions(
     (!reactions.is_empty()).then_some(reactions)
 }
 
-fn matches_highlight_rules(text: &str, state: &papo::State) -> bool {
-    contains_nick_token(
-        text,
-        state.nick().as_str(),
-        crate::name_key::casemapping(state),
-    )
-}
-
-fn contains_nick_token(text: &str, nick: &str, casemapping: papo::Casemapping) -> bool {
-    let nick = casemapping.fold(nick);
-    nick_tokens(text).any(|token| casemapping.fold(token) == nick)
-}
-
 fn notify_projection(
     rules: Option<&EffectiveRules>,
     key: Option<&NameKey>,
@@ -6011,8 +5998,8 @@ mod tests {
     use super::{
         DirectKey, HistoryCursor, HistoryFetch, HistoryState, HistoryTarget, Incoming,
         IncomingDestination, NameKey, NetworkModel, PendingTargetState, SendTarget, TimelineOrigin,
-        chat_projection, collapse_blank_lines, contains_nick_token, derive_read_projection,
-        draft_key, nick_color_index, reaction_actor_key, system_time_from_millis, time_millis,
+        chat_projection, collapse_blank_lines, derive_read_projection, draft_key, nick_color_index,
+        reaction_actor_key, system_time_from_millis, time_millis,
     };
     use crate::{
         BufferId, BufferKind, BufferSyncState, EngineMessageKey, EngineToUi, MembershipKind,
@@ -11139,6 +11126,13 @@ mod tests {
             ("direct with nick", true, "hello weblounge", 1, true),
             ("channel with nick", false, "hello weblounge", 1, true),
             ("channel without nick", false, "hello", 0, false),
+            (
+                "channel with nick in a url",
+                false,
+                "see https://x.test/weblounge",
+                0,
+                false,
+            ),
         ];
         for (name, direct, text, expected_mentions, expected_highlight) in cases {
             let (mut model, state) = model(10);
@@ -11159,63 +11153,6 @@ mod tests {
                     .highlighted,
                 expected_highlight,
                 "{name}"
-            );
-        }
-    }
-
-    #[test]
-    fn nick_tokens_match_whole_nicks_bounded_by_non_nick_characters() {
-        let cases = [
-            ("foo-bar", "foo-bar: hi", true),
-            ("foo-bar", "hi foo-bar, how are you", true),
-            ("foo-bar", "thanks foo-bar", true),
-            ("foo-bar", "(foo-bar) said \"foo-bar's\" idea!", true),
-            ("foo-bar", "@foo-bar?", true),
-            ("foo-bar", "foo-barbaz: hi", false),
-            ("foo-bar", "ping xfoo-bar", false),
-            ("foo-bar", "foo-bar-baz around", false),
-            ("foo-bar", "foo and bar", false),
-            ("[away]", "[away]: back yet?", true),
-            ("[away]", "x[away] is someone else", false),
-            ("nick|afk", "nick|afk, ping", true),
-            ("nick|afk", "nick is afk", false),
-            ("a^b", "hey a^b.", true),
-            ("a^b", "a^bc", false),
-            ("weblounge", "hello weblounge", true),
-            ("weblounge", "hello webloungers", false),
-            ("weblounge", "WebLounge: hi", true),
-            ("bar", "foo-bar is here", false),
-            ("", "hello there", false),
-        ];
-        for (nick, text, expected) in cases {
-            assert_eq!(
-                contains_nick_token(text, nick, papo::Casemapping::Rfc1459),
-                expected,
-                "{nick} in {text:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn nick_tokens_compare_under_the_network_casemapping() {
-        use papo::Casemapping::{Ascii, Precis, Rfc1459, Rfc1459Strict};
-        let cases = [
-            (Rfc1459, "[Away]", "{away}: hi", true),
-            (Rfc1459, "a~b", "A^B: hi", true),
-            (Rfc1459Strict, "nick\\afk", "NICK|AFK: hi", true),
-            (Rfc1459Strict, "a~b", "a^b: hi", false),
-            (Ascii, "[away]", "{away}: hi", false),
-            (Ascii, "[away]", "[AWAY]: hi", true),
-            (Precis, "Ünïcode", "hi ÜNÏCODE: yo", true),
-            (Precis, "İstanbul", "see you, İSTANBUL!", true),
-            (Precis, "foo-bar", "hey FOO-BAR, around?", true),
-            (Precis, "foo-bar", "hey foo-barbaz", false),
-        ];
-        for (casemapping, nick, text, expected) in cases {
-            assert_eq!(
-                contains_nick_token(text, nick, casemapping),
-                expected,
-                "{casemapping}: {nick} in {text:?}"
             );
         }
     }
