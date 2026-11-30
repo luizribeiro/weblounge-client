@@ -501,3 +501,108 @@ function touch(
   });
   return event;
 }
+
+it("dims a muted row with a crossed-out bell and a quiet count", () => {
+  render(() => (
+    <MobileChatRow
+      buffer={buffer({
+        title: "#random",
+        unread: 31,
+        mentions: 0,
+        quiet: true,
+        notify: {
+          effective: "every",
+          set: null,
+          network: "every",
+          muted: true,
+        },
+      })}
+      onOpen={vi.fn()}
+      previews={true}
+    />
+  ));
+
+  const row = screen.getByRole("button", { name: "#random, 31 unread, muted" });
+  expect(row).toHaveAttribute("data-notify-mark", "muted");
+  expect(row.querySelector("[data-icon='bell-off']")).toBeInTheDocument();
+  expect(screen.getByLabelText("31 unread, muted")).toHaveAttribute(
+    "data-badge-kind",
+    "quiet",
+  );
+});
+
+it("keeps the mention badge on a muted channel that mentions you", () => {
+  render(() => (
+    <MobileChatRow
+      buffer={buffer({
+        title: "#random",
+        unread: 4,
+        mentions: 1,
+        notify: {
+          effective: "every",
+          set: null,
+          network: "every",
+          muted: true,
+        },
+      })}
+      onOpen={vi.fn()}
+      previews={true}
+    />
+  ));
+
+  expect(
+    screen.getByRole("button", {
+      name: "#random, 4 unread, including mentions, muted",
+    }),
+  ).toHaveAttribute("data-notify-mark", "muted");
+  expect(screen.getByLabelText("4 unread, including mentions")).toHaveAttribute(
+    "data-badge-kind",
+    "mention",
+  );
+});
+
+it("marks a channel on Mentions only with @", () => {
+  render(() => (
+    <MobileChatRow
+      buffer={buffer({
+        title: "#ops",
+        unread: 0,
+        mentions: 0,
+        notify: {
+          effective: "mentions",
+          set: "mentions",
+          network: "every",
+          muted: false,
+        },
+      })}
+      onOpen={vi.fn()}
+      previews={true}
+    />
+  ));
+
+  const row = screen.getByRole("button", { name: "#ops, mentions only" });
+  expect(row.querySelector("[data-icon='at']")).toBeInTheDocument();
+});
+
+it("shows no mark while a channel follows its network", () => {
+  render(() => (
+    <MobileChatRow
+      buffer={buffer({
+        unread: 0,
+        mentions: 0,
+        notify: {
+          effective: "mentions",
+          set: null,
+          network: "mentions",
+          muted: false,
+        },
+      })}
+      onOpen={vi.fn()}
+      previews={true}
+    />
+  ));
+
+  const row = screen.getByRole("button", { name: "#garden" });
+  expect(row).not.toHaveAttribute("data-notify-mark");
+  expect(row.querySelector("[data-icon]")).not.toBeInTheDocument();
+});

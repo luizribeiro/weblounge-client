@@ -1,10 +1,18 @@
-import { createEffect, createSignal, type JSX, onCleanup } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  type JSX,
+  onCleanup,
+  Show,
+} from "solid-js";
 import type { BufferProjection } from "../../engine/protocol";
 import { nickColor } from "../../features/conversation/nick-color";
 import { unreadBadge } from "../../features/unread/unread-badge";
 import { claimHorizontalTouchMove } from "../../platform/touch-move-lock";
 import { t } from "../../strings";
 import { formatTime } from "../../ui/format-time";
+import { AtIcon } from "../../ui/icons/AtIcon";
+import { BellOffIcon } from "../../ui/icons/BellOffIcon";
 import { Line } from "../../ui/Line";
 import { longPressMilliseconds } from "../../ui/long-press";
 import { PresenceMark } from "../../ui/PresenceMark";
@@ -14,6 +22,7 @@ import {
   releaseVelocityX,
 } from "../../ui/release-velocity";
 import styles from "./MobileChatRow.module.css";
+import { chatRowLabel, rowNotifyMark } from "./mobile-notify";
 import {
   beginMobileRowSwipe,
   cancelledMobileRowSwipe,
@@ -99,6 +108,7 @@ export function MobileChatRow(props: MobileChatRowProps) {
   });
 
   const badge = () => unreadBadge(props.buffer);
+  const mark = () => rowNotifyMark(props.buffer);
   const message = () => props.buffer.last_message;
   const activityTime = () =>
     props.buffer.last_activity_ms ??
@@ -204,16 +214,10 @@ export function MobileChatRow(props: MobileChatRowProps) {
       </span>
       <button
         aria-haspopup="dialog"
-        aria-label={
-          badge() === undefined
-            ? props.buffer.title
-            : t("sidebar.row_label", {
-                title: props.buffer.title,
-                badge: badge()?.label ?? "",
-              })
-        }
+        aria-label={chatRowLabel(props.buffer.title, badge(), mark())}
         class={styles.row}
         data-buffer-id={props.buffer.id}
+        data-notify-mark={mark()}
         onClick={(event) => {
           if (suppressClick) {
             suppressClick = false;
@@ -266,6 +270,15 @@ export function MobileChatRow(props: MobileChatRowProps) {
         <span class={styles.content}>
           <span class={styles.heading}>
             <Line class={styles.title}>{props.buffer.title}</Line>
+            <Show when={mark()} keyed>
+              {(shown) =>
+                shown === "muted" ? (
+                  <BellOffIcon class={styles.mark} />
+                ) : (
+                  <AtIcon class={styles.mark} />
+                )
+              }
+            </Show>
             {props.networkLabel !== undefined && (
               <Line class={styles.network}>{props.networkLabel}</Line>
             )}
@@ -284,9 +297,7 @@ export function MobileChatRow(props: MobileChatRowProps) {
         {badge() !== undefined && (
           <span
             aria-label={badge()?.label}
-            class={`${styles.badge} ${
-              badge()?.kind === "mention" ? styles.mention : ""
-            }`}
+            class={`${styles.badge} ${badgeKindClass[badge()?.kind ?? "unread"]}`}
             data-badge-kind={badge()?.kind}
             role="status"
           >
@@ -297,6 +308,12 @@ export function MobileChatRow(props: MobileChatRowProps) {
     </div>
   );
 }
+
+const badgeKindClass = {
+  mention: styles.mention,
+  quiet: styles.quiet,
+  unread: "",
+} as const;
 
 function isRowAction(target: EventTarget | null): boolean {
   return (
