@@ -4,6 +4,7 @@ import type { BufferProjection } from "../../engine/protocol";
 import {
   conversationLevelLabel,
   NOTIFY_LEVELS,
+  networkLevelLabel,
 } from "../../notify/notify-levels";
 import { t } from "../../strings";
 import type { ContextMenuItem } from "../../ui/ContextMenu";
@@ -42,7 +43,7 @@ export function bellLabel(state: NotifyState): string {
   return t("notify.bell", { state: conversationLevelLabel(state) });
 }
 
-/** Default, naming the network's level, then each level, the channel's own one checked. */
+/** Default, naming the network's level as Settings does, then each level, the channel's own one checked. */
 export function levelMenuItems(
   notify: ConversationNotify,
   choose: (choice: NotifyChoice) => void,
@@ -51,7 +52,7 @@ export function levelMenuItems(
     {
       id: "notify.default",
       label: t("notify.default"),
-      detail: conversationLevelLabel(notify.network),
+      detail: networkLevelLabel(notify.network),
       checked: notify.set === null,
       onSelect: () => choose("default"),
     },

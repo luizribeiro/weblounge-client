@@ -277,7 +277,7 @@ it("offers a channel Mute and its level choices before Leave, and a DM only Mute
     ]),
   ).toEqual([
     ["menuitem", "Mute #lounge"],
-    ["menuitemradio", "DefaultMentions only"],
+    ["menuitemradio", "DefaultMentions & DMs"],
     ["menuitemradio", "Every message"],
     ["menuitemradio", "Mentions only"],
     ["menuitemradio", "Nothing"],

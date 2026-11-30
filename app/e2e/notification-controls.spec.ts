@@ -72,7 +72,7 @@ test.describe("desktop notification controls against local Ergo", () => {
     await expect(
       bellMenu.getByRole("group", { name: "Notify me about" }),
     ).toBeVisible();
-    await expect(checkedChoice(bellMenu)).toHaveText(["DefaultMentions only"]);
+    await expect(checkedChoice(bellMenu)).toHaveText(["DefaultMentions & DMs"]);
     await expect(
       bellMenu.getByRole("menuitem", { name: "Unmute" }),
     ).toBeVisible();
@@ -106,7 +106,7 @@ test.describe("desktop notification controls against local Ergo", () => {
     const menu = rowMenu(page, lounge);
     await expect(menuEntries(menu)).toHaveText([
       `Mute ${lounge}`,
-      "DefaultMentions only",
+      "DefaultMentions & DMs",
       "Every message",
       "Mentions only",
       "Nothing",

@@ -82,7 +82,7 @@ describe("levelMenuItems", () => {
     expect(
       items.map(({ label, detail, checked }) => ({ label, detail, checked })),
     ).toEqual([
-      { label: "Default", detail: "Mentions only", checked: true },
+      { label: "Default", detail: "Mentions & DMs", checked: true },
       { label: "Every message", detail: undefined, checked: false },
       { label: "Mentions only", detail: undefined, checked: false },
       { label: "Nothing", detail: undefined, checked: false },
