@@ -5,12 +5,14 @@
 //! extension all link it. Names are used as given: callers casefold them.
 
 mod decode;
+mod encode;
 mod level;
 mod name;
 mod rules;
 mod wire;
 
 pub use decode::decode;
+pub use encode::{KeyWrite, Refusal, VALUE_BUDGET_BYTES, encode};
 pub use level::Level;
 pub use name::{FoldedName, InvalidName};
 pub use rules::{ConversationRule, Rules};

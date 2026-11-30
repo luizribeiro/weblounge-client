@@ -2,6 +2,7 @@
 //! `irc/notifyrules/testdata/cases.json`; its schema is `README.md` beside it.
 
 mod decode;
+mod encode;
 mod shapes;
 
 use std::fmt::Debug;
