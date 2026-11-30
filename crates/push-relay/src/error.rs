@@ -117,6 +117,14 @@ impl Error {
         }
     }
 
+    /// The wait a refusing push service asked for; other failures name none.
+    pub(crate) fn retry_after(&self) -> Option<Duration> {
+        match self {
+            Self::PushServiceUnavailable { retry_after } => *retry_after,
+            _ => None,
+        }
+    }
+
     pub(crate) fn warn_if_internal(&self) {
         if matches!(
             self,
@@ -161,8 +169,21 @@ fn database_is_busy(error: &rusqlite::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::Error;
     use axum::{http::StatusCode, response::IntoResponse as _};
+
+    #[test]
+    fn only_a_push_service_refusal_carries_a_retry_after() {
+        let wait = Some(Duration::from_secs(30));
+
+        assert_eq!(
+            Error::PushServiceUnavailable { retry_after: wait }.retry_after(),
+            wait
+        );
+        assert_eq!(Error::DeliveryUnavailable.retry_after(), None);
+    }
 
     #[test]
     fn busy_database_errors_are_retryable() {

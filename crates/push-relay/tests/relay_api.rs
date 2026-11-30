@@ -1,6 +1,7 @@
 //! End-to-end HTTP behavior for device and route lifecycle.
 
 use std::{
+    collections::HashMap,
     io,
     net::{IpAddr, Ipv4Addr},
     sync::{
@@ -38,8 +39,16 @@ use weblounge_push_relay::{
 const ORIGIN: &str = "https://push.weblounge.test";
 const CLIENT_ORIGIN: &str = "https://beta.weblounge.test";
 const FIXTURE_ACCOUNT: &str = "private-account@example.test";
+const OTHER_ACCOUNT: &str = "other-account@example.test";
 const APNS_TOKEN: &str = "5f1c6e0b9a3d4c2e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e";
 type Deliveries = Arc<Mutex<Vec<(String, Vec<u8>, u32, Urgency)>>>;
+/// Route id to the `Retry-After` its push service answers a refusal with.
+type Refusing = Arc<Mutex<HashMap<String, Option<Duration>>>>;
+type Refused = Arc<Mutex<Vec<String>>>;
+
+fn route_id(route: &Value) -> &str {
+    route["id"].as_str().expect("route id")
+}
 
 fn encoded_home(home: &SecretKey) -> String {
     URL_SAFE_NO_PAD.encode(home.public_key().to_encoded_point(false).as_bytes())
@@ -99,6 +108,10 @@ impl Concierge for FakeConcierge {
             Ok(Introspection {
                 account: FIXTURE_ACCOUNT.to_owned(),
             })
+        } else if session_token == "other-member-session" {
+            Ok(Introspection {
+                account: OTHER_ACCOUNT.to_owned(),
+            })
         } else if session_token == "concierge-down" {
             Err(Error::ConciergeUnavailable)
         } else {
@@ -113,6 +126,8 @@ struct FakeSender {
     delivered: Arc<Notify>,
     outcome: Arc<Mutex<PushOutcome>>,
     unavailable: Arc<std::sync::atomic::AtomicBool>,
+    refusing: Refusing,
+    refused: Refused,
     apns: bool,
 }
 
@@ -125,6 +140,20 @@ impl PushSender for FakeSender {
     async fn send(&self, delivery: Delivery) -> Result<PushOutcome> {
         if self.unavailable.load(Ordering::SeqCst) {
             return Err(Error::DeliveryUnavailable);
+        }
+        let refusal = self
+            .refusing
+            .lock()
+            .expect("refusing lock")
+            .get(delivery.route_id())
+            .copied();
+        if let Some(retry_after) = refusal {
+            self.refused
+                .lock()
+                .expect("refused lock")
+                .push(delivery.route_id().to_owned());
+            self.delivered.notify_waiters();
+            return Err(Error::PushServiceUnavailable { retry_after });
         }
         self.deliveries.lock().expect("delivery lock").push((
             delivery.route_id().to_owned(),
@@ -155,6 +184,8 @@ struct Harness {
     delivered: Arc<Notify>,
     outcome: Arc<Mutex<PushOutcome>>,
     unavailable: Arc<std::sync::atomic::AtomicBool>,
+    refusing: Refusing,
+    refused: Refused,
     subscription_key: SecretKey,
 }
 
@@ -181,6 +212,8 @@ impl Harness {
         let delivered = Arc::new(Notify::new());
         let outcome = Arc::new(Mutex::new(PushOutcome::Accepted));
         let unavailable = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let refusing = Refusing::default();
+        let refused = Refused::default();
         let targets = EndpointValidator::new(
             [
                 "push.example",
@@ -201,6 +234,8 @@ impl Harness {
                 delivered: Arc::clone(&delivered),
                 outcome: Arc::clone(&outcome),
                 unavailable: Arc::clone(&unavailable),
+                refusing: Arc::clone(&refusing),
+                refused: Arc::clone(&refused),
                 apns,
             },
             targets,
@@ -216,6 +251,8 @@ impl Harness {
             delivered,
             outcome,
             unavailable,
+            refusing,
+            refused,
             subscription_key: SecretKey::random(&mut OsRng),
         }
     }
@@ -231,12 +268,26 @@ impl Harness {
     }
 
     async fn create_device_with_endpoint(&self, target_host: &str, path: &str) -> Value {
+        self.create_device_as("member-session", target_host, path)
+            .await
+    }
+
+    async fn create_other_account_device(&self) -> Value {
+        self.create_device_as(
+            "other-member-session",
+            "push.example",
+            "/send/other-account",
+        )
+        .await
+    }
+
+    async fn create_device_as(&self, session: &str, target_host: &str, path: &str) -> Value {
         let public = self.subscription_key.public_key().to_encoded_point(false);
         let response = call_json(
             &self.app,
             Method::POST,
             "/v1/devices",
-            Some("member-session"),
+            Some(session),
             json!({
                 "target": {
                     "platform": "web_push",
@@ -504,10 +555,19 @@ impl Harness {
     }
 
     async fn wait_for_deliveries(&self, count: usize) {
+        self.wait_for_sends(|| self.deliveries.lock().expect("deliveries").len() >= count)
+            .await;
+    }
+
+    async fn wait_for_refusals(&self, route: &Value, count: usize) {
+        self.wait_for_sends(|| self.refusals(route) >= count).await;
+    }
+
+    async fn wait_for_sends(&self, done: impl Fn() -> bool) {
         tokio::time::timeout(Duration::from_secs(2), async {
             loop {
                 let notified = self.delivered.notified();
-                if self.deliveries.lock().expect("deliveries").len() >= count {
+                if done() {
                     return;
                 }
                 notified.await;
@@ -515,6 +575,39 @@ impl Harness {
         })
         .await
         .expect("held delivery deadline");
+    }
+
+    fn refuse(&self, route: &Value, retry_after: Option<Duration>) {
+        self.refusing
+            .lock()
+            .expect("refusing")
+            .insert(route_id(route).to_owned(), retry_after);
+    }
+
+    fn accept(&self, route: &Value) {
+        self.refusing
+            .lock()
+            .expect("refusing")
+            .remove(route_id(route));
+    }
+
+    fn refusals(&self, route: &Value) -> usize {
+        self.refused
+            .lock()
+            .expect("refused")
+            .iter()
+            .filter(|refused| *refused == route_id(route))
+            .count()
+    }
+
+    fn delivered_bodies(&self, route: &Value) -> Vec<Vec<u8>> {
+        self.deliveries
+            .lock()
+            .expect("deliveries")
+            .iter()
+            .filter(|delivery| delivery.0 == route_id(route))
+            .map(|delivery| delivery.1.clone())
+            .collect()
     }
 
     fn held_bodies(&self) -> Vec<Vec<u8>> {
@@ -530,10 +623,28 @@ impl Harness {
             .expect("held push bodies")
     }
 
+    fn expire_held_pushes(&self) {
+        rusqlite::Connection::open(self.temporary.path().join("relay.sqlite3"))
+            .expect("relay database")
+            .execute("UPDATE held_pushes SET held_at = held_at - ttl * 1000", [])
+            .expect("expire held pushes");
+    }
+
+    /// An active route on `device` whose account holds `body` under a live lease.
+    async fn held_route(&self, device: &Value, body: &[u8]) -> (Value, SecretKey) {
+        let home = SecretKey::random(&mut OsRng);
+        let route = self.create_route(device, &home).await;
+        self.activate(device, &route).await;
+        self.renew_lease(device, "tab").await;
+        assert_eq!(self.push(&route, &home, body).await, StatusCode::CREATED);
+        (route, home)
+    }
+
     async fn wait_for_held_count(&self, expected: usize) {
         tokio::time::timeout(Duration::from_secs(2), async {
             while self.held_bodies().len() != expected {
-                tokio::task::yield_now().await;
+                // Sleeping rather than yielding lets a paused clock reach the timeout.
+                tokio::time::sleep(Duration::from_millis(1)).await;
             }
         })
         .await
@@ -1891,6 +2002,105 @@ async fn expired_held_pushes_are_deleted_instead_of_delivered() {
     let deliveries = harness.deliveries.lock().expect("deliveries");
     assert_eq!(deliveries.len(), 1);
     assert_eq!(deliveries[0].1, b"delivery sentinel");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refusing_route_does_not_hold_up_another_accounts_held_pushes() {
+    let harness = Harness::new().await;
+    let throttled_device = harness.create_device().await;
+    let other_device = harness.create_other_account_device().await;
+    let (throttled, _) = harness.held_route(&throttled_device, b"throttled").await;
+    let (other, _) = harness.held_route(&other_device, b"other account").await;
+    harness.refuse(&throttled, None);
+
+    harness.release_lease(&throttled_device, "tab").await;
+    harness.wait_for_refusals(&throttled, 1).await;
+    harness.release_lease(&other_device, "tab").await;
+    harness.wait_for_deliveries(1).await;
+
+    assert_eq!(harness.delivered_bodies(&other), [b"other account"]);
+    assert_eq!(harness.refusals(&throttled), 1);
+    harness.wait_for_held_count(1).await;
+    assert_eq!(harness.held_bodies(), [b"throttled"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_route_waits_as_long_as_retry_after_asks() {
+    let harness = Harness::new().await;
+    let throttled_device = harness.create_device().await;
+    let other_device = harness.create_other_account_device().await;
+    let (throttled, _) = harness.held_route(&throttled_device, b"throttled").await;
+    let (other, _) = harness.held_route(&other_device, b"other account").await;
+    harness.refuse(&throttled, Some(Duration::from_secs(30)));
+    harness.release_lease(&throttled_device, "tab").await;
+    harness.wait_for_refusals(&throttled, 1).await;
+    harness.accept(&throttled);
+
+    tokio::time::advance(Duration::from_secs(29)).await;
+    harness.release_lease(&other_device, "tab").await;
+    harness.wait_for_deliveries(1).await;
+    assert_eq!(harness.delivered_bodies(&other), [b"other account"]);
+    assert!(harness.delivered_bodies(&throttled).is_empty());
+
+    tokio::time::advance(Duration::from_secs(1)).await;
+    harness.wait_for_deliveries(2).await;
+    assert_eq!(harness.delivered_bodies(&throttled), [b"throttled"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_route_drains_once_its_push_service_accepts_again() {
+    let harness = Harness::new().await;
+    let device = harness.create_device().await;
+    let (route, _) = harness.held_route(&device, b"throttled").await;
+    harness.refuse(&route, None);
+    harness.release_lease(&device, "tab").await;
+    harness.wait_for_refusals(&route, 1).await;
+
+    harness.accept(&route);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    harness.wait_for_deliveries(1).await;
+
+    assert_eq!(harness.delivered_bodies(&route), [b"throttled"]);
+    harness.wait_for_held_count(0).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_route_found_dead_after_backing_off_drops_its_held_pushes() {
+    let harness = Harness::new().await;
+    let device = harness.create_device().await;
+    let (route, home) = harness.held_route(&device, b"first").await;
+    assert_eq!(
+        harness.push(&route, &home, b"second").await,
+        StatusCode::CREATED
+    );
+    harness.refuse(&route, None);
+    harness.release_lease(&device, "tab").await;
+    harness.wait_for_refusals(&route, 1).await;
+
+    harness.accept(&route);
+    *harness.outcome.lock().expect("outcome") = PushOutcome::Dead;
+    tokio::time::advance(Duration::from_secs(1)).await;
+    harness.wait_for_held_count(0).await;
+
+    assert_eq!(harness.delivered_bodies(&route), [b"first"]);
+    assert_eq!(harness.route_state(&route), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_backed_off_held_push_past_its_ttl_is_dropped() {
+    let harness = Harness::new().await;
+    let device = harness.create_device().await;
+    let (route, _) = harness.held_route(&device, b"outlived").await;
+    harness.refuse(&route, Some(Duration::from_secs(3_600)));
+    harness.release_lease(&device, "tab").await;
+    harness.wait_for_refusals(&route, 1).await;
+
+    harness.expire_held_pushes();
+    harness.release_lease(&device, "delivery-wakeup").await;
+    harness.wait_for_held_count(0).await;
+
+    assert_eq!(harness.refusals(&route), 1);
+    assert!(harness.delivered_bodies(&route).is_empty());
 }
 
 #[tokio::test]

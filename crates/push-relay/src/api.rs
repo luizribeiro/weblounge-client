@@ -14,15 +14,16 @@ use axum::{
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use p256::PublicKey;
 use serde::{Deserialize, Serialize};
-use tokio::sync::Notify;
+use tokio::{sync::Notify, time::Instant};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use url::Url;
 
 use crate::{
     Concierge, Database, Delivery, EndpointValidator, Error, PushSender, Result, Urgency,
     auth::verify_vapid,
-    db::{Activation, Route},
+    db::{Activation, HeldPush, Route},
     outbound::PushOutcome,
+    route_backoff::RouteBackoff,
     target::{ApnsEnvironment, ApnsTarget, PushTarget, WebPushTarget},
 };
 
@@ -725,50 +726,18 @@ fn log_retired_routes(routes: &[String], reason: &str) {
 }
 
 async fn deliver_held_pushes(state: AppState) {
+    let mut backoff = RouteBackoff::default();
     loop {
         let notified = state.delivery_wakeup.notified();
         let now = unix_milliseconds();
-        match state.database.next_held(now).await {
+        let instant = Instant::now();
+        match state
+            .database
+            .next_held(now, &backoff.waiting(instant))
+            .await
+        {
             Ok(Some(held)) => {
-                let route_prefix = id_prefix(&held.route_id);
-                let device_prefix = id_prefix(&held.device_id);
-                let outcome = state
-                    .sender
-                    .send(Delivery {
-                        route_id: held.route_id,
-                        target: held.target,
-                        body: held.body,
-                        ttl: held.ttl,
-                        urgency: Urgency::from_stored(&held.urgency),
-                    })
-                    .await;
-                match outcome {
-                    Ok(PushOutcome::Accepted) => {
-                        if let Err(error) = state.database.delete_held(held.id).await {
-                            error.warn_if_internal();
-                        }
-                    }
-                    Ok(PushOutcome::Dead) => {
-                        tracing::info!(
-                            route = %route_prefix,
-                            device = %device_prefix,
-                            "route dead"
-                        );
-                        if let Err(error) = state.database.mark_device_dead(held.device_id).await {
-                            error.warn_if_internal();
-                        }
-                        if let Err(error) = state.database.delete_held(held.id).await {
-                            error.warn_if_internal();
-                        }
-                    }
-                    Err(error) => {
-                        error.warn_if_internal();
-                        tokio::select! {
-                            () = tokio::time::sleep(Duration::from_secs(1)) => {}
-                            () = notified => {}
-                        }
-                    }
-                }
+                deliver_held_push(&state, &mut backoff, held).await;
                 continue;
             }
             Ok(None) => {}
@@ -781,6 +750,7 @@ async fn deliver_held_pushes(state: AppState) {
                 continue;
             }
         }
+        backoff.forget_elapsed(instant);
         retire_expired_probes(&state).await;
         let wait = match state.database.next_held_deadline(now).await {
             Ok(Some(deadline)) => {
@@ -794,9 +764,58 @@ async fn deliver_held_pushes(state: AppState) {
                 Duration::from_secs(1)
             }
         };
+        let deadline = instant + wait;
+        let wake_at = backoff
+            .next_retry(instant)
+            .map_or(deadline, |retry_at| retry_at.min(deadline));
         tokio::select! {
-            () = tokio::time::sleep(wait) => {}
+            () = tokio::time::sleep_until(wake_at) => {}
             () = notified => {}
+        }
+    }
+}
+
+async fn deliver_held_push(state: &AppState, backoff: &mut RouteBackoff, held: HeldPush) {
+    let route_prefix = id_prefix(&held.route_id);
+    let outcome = state
+        .sender
+        .send(Delivery {
+            route_id: held.route_id.clone(),
+            target: held.target,
+            body: held.body,
+            ttl: held.ttl,
+            urgency: Urgency::from_stored(&held.urgency),
+        })
+        .await;
+    match outcome {
+        Ok(PushOutcome::Accepted) => {
+            backoff.clear(&held.route_id);
+            if let Err(error) = state.database.delete_held(held.id).await {
+                error.warn_if_internal();
+            }
+        }
+        Ok(PushOutcome::Dead) => {
+            backoff.clear(&held.route_id);
+            tracing::info!(
+                route = %route_prefix,
+                device = %id_prefix(&held.device_id),
+                "route dead"
+            );
+            if let Err(error) = state.database.mark_device_dead(held.device_id).await {
+                error.warn_if_internal();
+            }
+            if let Err(error) = state.database.delete_held(held.id).await {
+                error.warn_if_internal();
+            }
+        }
+        Err(error) => {
+            error.warn_if_internal();
+            let delay = backoff.refused(&held.route_id, Instant::now(), error.retry_after());
+            tracing::info!(
+                route = %route_prefix,
+                retry_in_seconds = delay.as_secs(),
+                "held push deferred"
+            );
         }
     }
 }

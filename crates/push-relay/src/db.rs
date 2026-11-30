@@ -658,8 +658,14 @@ impl Database {
         .await?
     }
 
-    pub(crate) async fn next_held(&self, now: i64) -> Result<Option<HeldPush>> {
+    /// The oldest deliverable held push on any route but `waiting_routes`.
+    pub(crate) async fn next_held(
+        &self,
+        now: i64,
+        waiting_routes: &[String],
+    ) -> Result<Option<HeldPush>> {
         let path = Arc::clone(&self.path);
+        let waiting_routes = serde_json::Value::from(waiting_routes).to_string();
         self.spawn(move || -> Result<Option<HeldPush>> {
             let connection = connect(&path)?;
             connection.execute("DELETE FROM leases WHERE expires_at <= ?1", [now])?;
@@ -688,11 +694,12 @@ impl Database {
                        WHERE leased_devices.account = held_pushes.account
                          AND leases.expires_at > ?1
                      )
+                     AND held_pushes.route_id NOT IN (SELECT value FROM json_each(?2))
                      ORDER BY held_pushes.id
                      LIMIT 1",
                         target_select_list("devices")
                     ),
-                    [now],
+                    params![now, waiting_routes],
                     |row| {
                         let ttl = row.get::<_, u32>(4)?;
                         let held_at = row.get::<_, i64>(6)?;
@@ -1571,7 +1578,7 @@ mod tests {
         };
         assert_eq!(target, fcm_target());
         let held = database
-            .next_held(1_762_000_001_000)
+            .next_held(1_762_000_001_000, &[])
             .await
             .expect("held query")
             .expect("held push survives");
