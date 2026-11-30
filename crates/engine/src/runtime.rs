@@ -237,10 +237,7 @@ impl ReadRetryState {
 }
 
 fn read_retry_delay(failures: u8) -> Duration {
-    let exponent = u32::from(failures.saturating_sub(1)).min(31);
-    READ_RETRY_INITIAL
-        .saturating_mul(2_u32.saturating_pow(exponent))
-        .min(READ_RETRY_MAX)
+    crate::backoff::exponential(READ_RETRY_INITIAL, READ_RETRY_MAX, u32::from(failures))
 }
 
 struct JoinTarget {
