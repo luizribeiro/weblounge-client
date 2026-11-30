@@ -1,7 +1,9 @@
-use weblounge_notify_rules::{ConversationRule, Level, Rules};
+use std::collections::BTreeMap;
+
+use weblounge_notify_rules::{Conversation, ConversationRule, FoldedName, Level, Rules};
 
 use super::{ConversationNotify, NotifyLevel};
-use crate::name_key::NameKey;
+use crate::{name_key::NameKey, read_model::NotifyPolicy};
 
 /// A network's shown rules and the level that applies while they choose none.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,8 +13,41 @@ pub(crate) struct EffectiveRules {
 }
 
 impl EffectiveRules {
+    /// What counts follow until a network's rules load: no exceptions under Mentions & DMs,
+    /// which is what stock Ergo pushes.
+    pub(crate) const UNKNOWN: Self = Self::new(
+        Rules {
+            level: None,
+            conversations: BTreeMap::new(),
+        },
+        Level::Mentions,
+    );
+
     pub(crate) const fn new(rules: Rules, default: Level) -> Self {
         Self { rules, default }
+    }
+
+    /// Runs `count` with how the conversation's unread messages notify; `None` for a name the
+    /// rules can't hold.
+    pub(crate) fn with_policy<T>(
+        &self,
+        key: &NameKey,
+        count: impl FnOnce(NotifyPolicy<'_>) -> T,
+    ) -> Option<T> {
+        let name = FoldedName::new(match key {
+            NameKey::Channel(channel) => channel.key(),
+            NameKey::Direct(nick) => nick.key(),
+        })
+        .ok()?;
+        let conversation = match key {
+            NameKey::Channel(_) => Conversation::Channel(&name),
+            NameKey::Direct(_) => Conversation::Direct(&name),
+        };
+        Some(count(NotifyPolicy::new(
+            &self.rules,
+            self.default,
+            conversation,
+        )))
     }
 
     pub(crate) fn network_level(&self) -> Level {

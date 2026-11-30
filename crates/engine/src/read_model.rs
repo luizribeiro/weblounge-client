@@ -3,6 +3,9 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use weblounge_notify_rules::{
+    Conversation, ConversationRule, Level, LineFacts, Outcome, Rules, decide,
+};
 
 /// The maximum number of known unread message facts retained per conversation.
 pub const MAX_STUBS: usize = 100;
@@ -329,6 +332,8 @@ pub enum BadgeKind {
     Unread,
     /// At least one known unread message is a projected mention.
     Mention,
+    /// The conversation is muted and no unread mention notifies.
+    Quiet,
 }
 
 /// The visible count on an in-app conversation badge.
@@ -351,24 +356,55 @@ pub struct ConversationBadge {
     pub kind: BadgeKind,
 }
 
-/// The kind used by the operating-system app-badge policy.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ConversationKind {
-    /// A channel conversation.
-    Channel,
-    /// A direct-message conversation.
-    Direct,
+/// The rules that decide how one conversation's unread messages notify (design 41).
+#[derive(Clone, Copy, Debug)]
+pub struct NotifyPolicy<'a> {
+    rules: &'a Rules,
+    default: Level,
+    conversation: Conversation<'a>,
+}
+
+impl<'a> NotifyPolicy<'a> {
+    /// The network's rules and default level, applied to one conversation.
+    #[must_use]
+    pub const fn new(rules: &'a Rules, default: Level, conversation: Conversation<'a>) -> Self {
+        Self {
+            rules,
+            default,
+            conversation,
+        }
+    }
+
+    /// How an unread message notifies; stubs never hold own messages.
+    #[must_use]
+    pub fn outcome(self, stub: &MessageStub) -> Outcome {
+        let line = LineFacts {
+            own: false,
+            mentions_self: stub.mention,
+        };
+        decide(self.rules, self.default, self.conversation, line)
+    }
+
+    /// Whether the conversation is muted.
+    #[must_use]
+    pub fn muted(self) -> bool {
+        let (Conversation::Channel(name) | Conversation::Direct(name)) = self.conversation;
+        self.rules
+            .conversation(name.as_str())
+            .is_some_and(ConversationRule::muted)
+    }
+
+    fn notifies(self, stub: &MessageStub) -> bool {
+        self.outcome(stub) != Outcome::Silent
+    }
 }
 
 /// A conversation included in the operating-system app-badge projection.
 pub struct AppBadgeConversation<'a> {
-    /// Whether the conversation is a channel or direct message.
-    pub kind: ConversationKind,
     /// The conversation's read facts.
     pub facts: &'a ReadFacts,
-    /// Whether channel mention severity is muted.
-    pub muted: bool,
+    /// How its unread messages notify.
+    pub policy: NotifyPolicy<'a>,
 }
 
 /// The placement of the frozen unread divider.
@@ -384,27 +420,43 @@ pub enum Divider {
     },
 }
 
-/// Counts known peer messages strictly after the conversation's mark.
-#[must_use]
-pub fn unread_count(facts: &ReadFacts) -> usize {
+fn unread_stubs(facts: &ReadFacts) -> impl Iterator<Item = &MessageStub> {
     facts
         .stubs
         .iter()
         .filter(|stub| facts.mark.is_none_or(|mark| stub.time > mark))
+}
+
+/// Counts known peer messages strictly after the conversation's mark.
+#[must_use]
+pub fn unread_count(facts: &ReadFacts) -> usize {
+    unread_stubs(facts).count()
+}
+
+/// Counts known unread mentions that notify; a muted channel's still do (design 41 N4).
+#[must_use]
+pub fn mention_count(facts: &ReadFacts, policy: NotifyPolicy<'_>) -> usize {
+    unread_stubs(facts)
+        .filter(|stub| stub.mention && policy.notifies(stub))
         .count()
 }
 
-/// Counts known unread mentions, or returns zero for a muted channel.
+/// Counts known unread messages that notify: what the app icon badge counts (design 41 N5).
 #[must_use]
-pub fn mention_count(facts: &ReadFacts, muted: bool) -> usize {
-    if muted {
+pub fn notifying_count(facts: &ReadFacts, policy: NotifyPolicy<'_>) -> usize {
+    unread_stubs(facts)
+        .filter(|stub| policy.notifies(stub))
+        .count()
+}
+
+/// Counts unread direct messages or channel mentions, none while muted: what the browser tab
+/// counts, whatever the level (design 41 N9).
+#[must_use]
+pub fn tab_count(facts: &ReadFacts, policy: NotifyPolicy<'_>) -> usize {
+    if policy.muted() {
         return 0;
     }
-    facts
-        .stubs
-        .iter()
-        .filter(|stub| stub.mention && facts.mark.is_none_or(|mark| stub.time > mark))
-        .count()
+    unread_stubs(facts).filter(|stub| stub.mention).count()
 }
 
 /// Returns whether the unread region may contain messages absent from the stub index.
@@ -417,7 +469,10 @@ pub fn has_unread_gap(facts: &ReadFacts) -> bool {
 
 /// Derives the in-app badge from known peer-message facts.
 #[must_use]
-pub fn conversation_badge(facts: &ReadFacts, muted: bool) -> Option<ConversationBadge> {
+pub fn conversation_badge(
+    facts: &ReadFacts,
+    policy: NotifyPolicy<'_>,
+) -> Option<ConversationBadge> {
     let unread = unread_count(facts);
     let has_gap = has_unread_gap(facts);
     if unread == 0 && !has_gap {
@@ -430,8 +485,10 @@ pub fn conversation_badge(facts: &ReadFacts, muted: bool) -> Option<Conversation
         } else {
             BadgeCount::Exact(unread)
         },
-        kind: if mention_count(facts, muted) > 0 {
+        kind: if mention_count(facts, policy) > 0 {
             BadgeKind::Mention
+        } else if policy.muted() {
+            BadgeKind::Quiet
         } else {
             BadgeKind::Unread
         },
@@ -455,17 +512,13 @@ pub fn divider(facts: &ReadFacts, divider_mark: Option<ServerTimeMs>) -> Option<
         })
 }
 
-/// Sums direct unread messages and channel mentions for the operating-system badge.
+/// Sums the unread messages that notify for the operating-system badge (design 41 N5).
 #[must_use]
 pub fn app_badge_count<'a>(
     conversations: impl IntoIterator<Item = AppBadgeConversation<'a>>,
 ) -> usize {
     conversations.into_iter().fold(0, |total, conversation| {
-        let contribution = match conversation.kind {
-            ConversationKind::Channel => mention_count(conversation.facts, conversation.muted),
-            ConversationKind::Direct => unread_count(conversation.facts),
-        };
-        total.saturating_add(contribution)
+        total.saturating_add(notifying_count(conversation.facts, conversation.policy))
     })
 }
 

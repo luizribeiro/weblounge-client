@@ -1,8 +1,8 @@
 use proptest::prelude::*;
 
 use super::{
-    AppBadgeConversation, ConversationKind, Divider, MessageStub, ReadFacts, ServerTimeMs,
-    app_badge_count, conversation_badge, divider, mention_count, unread_count,
+    AppBadgeConversation, Divider, MessageStub, ReadFacts, ServerTimeMs, app_badge_count,
+    conversation_badge, divider, mention_count, tests::TestRules, unread_count,
 };
 
 #[derive(Clone, Debug)]
@@ -84,19 +84,17 @@ fn fold(inputs: impl IntoIterator<Item = Input>) -> ReadFacts {
 }
 
 fn project(facts: &ReadFacts) -> Projection {
+    let rules = TestRules::channel("");
+    let policy = rules.policy();
     Projection {
         mark: facts.mark(),
         raw_mark: facts.raw_mark(),
         pending: facts.pending(),
         unread: unread_count(facts),
-        mentions: mention_count(facts, false),
+        mentions: mention_count(facts, policy),
         divider: divider(facts, facts.mark()),
-        badge: conversation_badge(facts, false),
-        app_badge: app_badge_count([AppBadgeConversation {
-            kind: ConversationKind::Channel,
-            facts,
-            muted: false,
-        }]),
+        badge: conversation_badge(facts, policy),
+        app_badge: app_badge_count([AppBadgeConversation { facts, policy }]),
     }
 }
 

@@ -1,10 +1,9 @@
 {
-  "version": 1,
+  "version": 2,
   "cases": [
     {
       "name": "channel mention after an inclusive mark",
-      "kind": "channel",
-      "muted": false,
+      "conversation": { "kind": "channel", "rules": "", "default": "mentions" },
       "facts": {
         "mark": 100,
         "pending": null,
@@ -23,37 +22,37 @@
       "expected": {
         "unread": 2,
         "mentions": 1,
+        "notifying": 1,
+        "tab": 1,
         "divider": { "placement": "before", "msgid": "plain" },
         "badge": { "count": { "exact": 2 }, "kind": "mention" },
         "app_badge": 1
       }
     },
     {
-      "name": "muted channel retains unread without mention severity",
-      "kind": "channel",
-      "muted": true,
+      "name": "a muted channel's mention still counts and notifies",
+      "conversation": { "kind": "channel", "rules": "1 q=#c", "default": "mentions" },
       "facts": {
         "mark": 200,
         "pending": null,
-        "stubs": [
-          { "msgid": "muted-highlight", "time": 201, "mention": true }
-        ],
+        "stubs": [{ "msgid": "muted-highlight", "time": 201, "mention": true }],
         "gap_until": null
       },
       "divider_mark": 200,
       "notification_checks": [],
       "expected": {
         "unread": 1,
-        "mentions": 0,
+        "mentions": 1,
+        "notifying": 1,
+        "tab": 0,
         "divider": { "placement": "before", "msgid": "muted-highlight" },
-        "badge": { "count": { "exact": 1 }, "kind": "unread" },
-        "app_badge": 0
+        "badge": { "count": { "exact": 1 }, "kind": "mention" },
+        "app_badge": 1
       }
     },
     {
       "name": "direct messages all contribute to the app badge",
-      "kind": "direct",
-      "muted": false,
+      "conversation": { "kind": "direct", "rules": "", "default": "mentions" },
       "facts": {
         "mark": 300,
         "pending": 302,
@@ -71,6 +70,8 @@
       "expected": {
         "unread": 2,
         "mentions": 2,
+        "notifying": 2,
+        "tab": 2,
         "divider": { "placement": "before", "msgid": "dm-one" },
         "badge": { "count": { "exact": 2 }, "kind": "mention" },
         "app_badge": 2
@@ -78,14 +79,11 @@
     },
     {
       "name": "known gap forces a top divider and 99 plus",
-      "kind": "channel",
-      "muted": false,
+      "conversation": { "kind": "channel", "rules": "", "default": "mentions" },
       "facts": {
         "mark": 400,
         "pending": null,
-        "stubs": [
-          { "msgid": "retained", "time": 450, "mention": false }
-        ],
+        "stubs": [{ "msgid": "retained", "time": 450, "mention": false }],
         "gap_until": 440
       },
       "divider_mark": 400,
@@ -93,6 +91,8 @@
       "expected": {
         "unread": 1,
         "mentions": 0,
+        "notifying": 0,
+        "tab": 0,
         "divider": { "placement": "at_top" },
         "badge": { "count": "more_than_99", "kind": "unread" },
         "app_badge": 0
@@ -100,8 +100,7 @@
     },
     {
       "name": "covered facts project no unread state",
-      "kind": "direct",
-      "muted": false,
+      "conversation": { "kind": "direct", "rules": "", "default": "mentions" },
       "facts": {
         "mark": 500,
         "pending": null,
@@ -112,14 +111,200 @@
         "gap_until": 500
       },
       "divider_mark": 500,
-      "notification_checks": [
-        { "same_conversation": true, "time": 500, "close": true }
-      ],
+      "notification_checks": [{ "same_conversation": true, "time": 500, "close": true }],
       "expected": {
         "unread": 0,
         "mentions": 0,
+        "notifying": 0,
+        "tab": 0,
         "divider": null,
         "badge": null,
+        "app_badge": 0
+      }
+    },
+    {
+      "name": "muted channel chatter is quiet and notifies nothing",
+      "conversation": { "kind": "channel", "rules": "1 q=#c", "default": "mentions" },
+      "facts": {
+        "mark": 700,
+        "pending": null,
+        "stubs": [{ "msgid": "quiet-chatter", "time": 701, "mention": false }],
+        "gap_until": null
+      },
+      "divider_mark": 700,
+      "notification_checks": [],
+      "expected": {
+        "unread": 1,
+        "mentions": 0,
+        "notifying": 0,
+        "tab": 0,
+        "divider": { "placement": "before", "msgid": "quiet-chatter" },
+        "badge": { "count": { "exact": 1 }, "kind": "quiet" },
+        "app_badge": 0
+      }
+    },
+    {
+      "name": "a muted direct message notifies nothing and is quiet",
+      "conversation": { "kind": "direct", "rules": "1 q=peer", "default": "mentions" },
+      "facts": {
+        "mark": 800,
+        "pending": null,
+        "stubs": [
+          { "msgid": "muted-dm-one", "time": 801, "mention": true },
+          { "msgid": "muted-dm-two", "time": 802, "mention": true }
+        ],
+        "gap_until": null
+      },
+      "divider_mark": 800,
+      "notification_checks": [],
+      "expected": {
+        "unread": 2,
+        "mentions": 0,
+        "notifying": 0,
+        "tab": 0,
+        "divider": { "placement": "before", "msgid": "muted-dm-one" },
+        "badge": { "count": { "exact": 2 }, "kind": "quiet" },
+        "app_badge": 0
+      }
+    },
+    {
+      "name": "a channel on every message counts its chatter toward the app badge",
+      "conversation": { "kind": "channel", "rules": "1 a=#c", "default": "mentions" },
+      "facts": {
+        "mark": 600,
+        "pending": null,
+        "stubs": [
+          { "msgid": "chatter", "time": 601, "mention": false },
+          { "msgid": "highlight", "time": 602, "mention": true }
+        ],
+        "gap_until": null
+      },
+      "divider_mark": 600,
+      "notification_checks": [],
+      "expected": {
+        "unread": 2,
+        "mentions": 1,
+        "notifying": 2,
+        "tab": 1,
+        "divider": { "placement": "before", "msgid": "chatter" },
+        "badge": { "count": { "exact": 2 }, "kind": "mention" },
+        "app_badge": 2
+      }
+    },
+    {
+      "name": "the server's every-message default notifies chatter",
+      "conversation": { "kind": "channel", "rules": "", "default": "every" },
+      "facts": {
+        "mark": 600,
+        "pending": null,
+        "stubs": [
+          { "msgid": "chatter", "time": 601, "mention": false },
+          { "msgid": "highlight", "time": 602, "mention": true }
+        ],
+        "gap_until": null
+      },
+      "divider_mark": 600,
+      "notification_checks": [],
+      "expected": {
+        "unread": 2,
+        "mentions": 1,
+        "notifying": 2,
+        "tab": 1,
+        "divider": { "placement": "before", "msgid": "chatter" },
+        "badge": { "count": { "exact": 2 }, "kind": "mention" },
+        "app_badge": 2
+      }
+    },
+    {
+      "name": "a muted channel on every message notifies only its mention",
+      "conversation": { "kind": "channel", "rules": "1 a=#c q=#c", "default": "mentions" },
+      "facts": {
+        "mark": 600,
+        "pending": null,
+        "stubs": [
+          { "msgid": "chatter", "time": 601, "mention": false },
+          { "msgid": "highlight", "time": 602, "mention": true }
+        ],
+        "gap_until": null
+      },
+      "divider_mark": 600,
+      "notification_checks": [],
+      "expected": {
+        "unread": 2,
+        "mentions": 1,
+        "notifying": 1,
+        "tab": 0,
+        "divider": { "placement": "before", "msgid": "chatter" },
+        "badge": { "count": { "exact": 2 }, "kind": "mention" },
+        "app_badge": 1
+      }
+    },
+    {
+      "name": "a channel on nothing notifies nothing but its mention stays in the tab",
+      "conversation": { "kind": "channel", "rules": "1 n=#c", "default": "mentions" },
+      "facts": {
+        "mark": 600,
+        "pending": null,
+        "stubs": [
+          { "msgid": "chatter", "time": 601, "mention": false },
+          { "msgid": "highlight", "time": 602, "mention": true }
+        ],
+        "gap_until": null
+      },
+      "divider_mark": 600,
+      "notification_checks": [],
+      "expected": {
+        "unread": 2,
+        "mentions": 0,
+        "notifying": 0,
+        "tab": 1,
+        "divider": { "placement": "before", "msgid": "chatter" },
+        "badge": { "count": { "exact": 2 }, "kind": "unread" },
+        "app_badge": 0
+      }
+    },
+    {
+      "name": "a muted channel on nothing is quiet",
+      "conversation": { "kind": "channel", "rules": "1 n=#c q=#c", "default": "mentions" },
+      "facts": {
+        "mark": 600,
+        "pending": null,
+        "stubs": [
+          { "msgid": "chatter", "time": 601, "mention": false },
+          { "msgid": "highlight", "time": 602, "mention": true }
+        ],
+        "gap_until": null
+      },
+      "divider_mark": 600,
+      "notification_checks": [],
+      "expected": {
+        "unread": 2,
+        "mentions": 0,
+        "notifying": 0,
+        "tab": 0,
+        "divider": { "placement": "before", "msgid": "chatter" },
+        "badge": { "count": { "exact": 2 }, "kind": "quiet" },
+        "app_badge": 0
+      }
+    },
+    {
+      "name": "direct messages under the network's nothing still count in the tab",
+      "conversation": { "kind": "direct", "rules": "1 l=n", "default": "mentions" },
+      "facts": {
+        "mark": 900,
+        "pending": null,
+        "stubs": [{ "msgid": "dm-quiet", "time": 901, "mention": true }],
+        "gap_until": null
+      },
+      "divider_mark": 900,
+      "notification_checks": [],
+      "expected": {
+        "unread": 1,
+        "mentions": 0,
+        "notifying": 0,
+        "tab": 1,
+        "divider": { "placement": "before", "msgid": "dm-quiet" },
+        "badge": { "count": { "exact": 1 }, "kind": "unread" },
         "app_badge": 0
       }
     }

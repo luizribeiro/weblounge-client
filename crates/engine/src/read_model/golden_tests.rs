@@ -1,10 +1,12 @@
 use serde::Deserialize;
+use weblounge_notify_rules::{Conversation, FoldedName, Level, Rules, decode};
 
 use super::{
-    AppBadgeConversation, ConversationBadge, ConversationKind, Divider, ReadFacts, ServerTimeMs,
-    app_badge_count, conversation_badge, divider, mention_count, should_close_notification,
-    unread_count,
+    AppBadgeConversation, ConversationBadge, Divider, NotifyPolicy, ReadFacts, ServerTimeMs,
+    app_badge_count, conversation_badge, divider, mention_count, notifying_count,
+    should_close_notification, tab_count, unread_count,
 };
+use crate::notify::NotifyLevel;
 
 const GOLDEN_FIXTURES: &str = include_str!("../../../../fixtures/read-state/read-model.json");
 
@@ -17,12 +19,26 @@ struct FixtureFile {
 #[derive(Debug, Deserialize)]
 struct FixtureCase {
     name: String,
-    kind: ConversationKind,
-    muted: bool,
+    conversation: FixtureConversation,
     facts: ReadFacts,
     divider_mark: Option<ServerTimeMs>,
     notification_checks: Vec<NotificationCheck>,
     expected: ExpectedProjection,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum FixtureKind {
+    Channel,
+    Direct,
+}
+
+/// A conversation named `#c` or `peer`, and its network's rules as the key stores them.
+#[derive(Debug, Deserialize)]
+struct FixtureConversation {
+    kind: FixtureKind,
+    rules: String,
+    default: NotifyLevel,
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,26 +52,48 @@ struct NotificationCheck {
 struct ExpectedProjection {
     unread: usize,
     mentions: usize,
+    notifying: usize,
+    tab: usize,
     divider: Option<Divider>,
     badge: Option<ConversationBadge>,
     app_badge: usize,
 }
 
+fn policy<'a>(
+    conversation: &FixtureConversation,
+    rules: &'a Rules,
+    name: &'a FoldedName,
+) -> NotifyPolicy<'a> {
+    let named = match conversation.kind {
+        FixtureKind::Channel => Conversation::Channel(name),
+        FixtureKind::Direct => Conversation::Direct(name),
+    };
+    NotifyPolicy::new(rules, Level::from(conversation.default), named)
+}
+
 #[test]
 fn shared_json_fixtures_match_every_projection() {
     let fixtures: FixtureFile = serde_json::from_str(GOLDEN_FIXTURES).expect("valid fixtures");
-    assert_eq!(fixtures.version, 1);
+    assert_eq!(fixtures.version, 2);
 
     for case in fixtures.cases {
+        let rules = decode(&case.conversation.rules);
+        let name = FoldedName::new(match case.conversation.kind {
+            FixtureKind::Channel => "#c",
+            FixtureKind::Direct => "peer",
+        })
+        .expect("valid name");
+        let policy = policy(&case.conversation, &rules, &name);
         let actual = ExpectedProjection {
             unread: unread_count(&case.facts),
-            mentions: mention_count(&case.facts, case.muted),
+            mentions: mention_count(&case.facts, policy),
+            notifying: notifying_count(&case.facts, policy),
+            tab: tab_count(&case.facts, policy),
             divider: divider(&case.facts, case.divider_mark),
-            badge: conversation_badge(&case.facts, case.muted),
+            badge: conversation_badge(&case.facts, policy),
             app_badge: app_badge_count([AppBadgeConversation {
-                kind: case.kind,
                 facts: &case.facts,
-                muted: case.muted,
+                policy,
             }]),
         };
         assert_eq!(actual, case.expected, "fixture {}", case.name);

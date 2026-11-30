@@ -875,7 +875,7 @@ impl NetworkModel {
                 buffer.direct_pin = row.peer_pin.as_deref().and_then(PeerPin::restore);
                 buffer.projection.peer_bot = row.peer_bot;
                 buffer.projection.direct_identity = direct_identity(buffer);
-                derive_read_projection(buffer);
+                derive_read_projection(buffer, self.notify.as_ref());
             }
         }
         self.cursor = cursor;
@@ -983,7 +983,7 @@ impl NetworkModel {
                 && buffer.projection.channel_status != Some(ChannelStatus::Joined)
                 && buffer.projection.available != Some(false)
             {
-                set_available(buffer, Some(false));
+                set_available(buffer, Some(false), self.notify.as_ref());
                 events.push(EngineToUi::BufferUpdated {
                     buffer: buffer.projection.clone(),
                 });
@@ -1136,7 +1136,7 @@ impl NetworkModel {
                         buffer.projection.topic = topic;
                         buffer.projection.channel_status = Some(ChannelStatus::Joined);
                         buffer.projection.title = title;
-                        set_available(buffer, None);
+                        set_available(buffer, None, self.notify.as_ref());
                         changed = true;
                     }
                 }
@@ -1745,7 +1745,7 @@ impl NetworkModel {
             buffer.provisional_preview = Some(REDACTED_PREVIEW.to_owned());
         }
         if counted || previewed {
-            derive_read_projection(buffer);
+            derive_read_projection(buffer, self.notify.as_ref());
         }
         counted || previewed
     }
@@ -1896,7 +1896,7 @@ impl NetworkModel {
             metadata.counts_as_mention = false;
             metadata.send_text = None;
         }
-        derive_read_projection(buffer);
+        derive_read_projection(buffer, self.notify.as_ref());
         self.release_redacted_reactions(&msgids);
         self.dirty_timelines.insert(buffer_id);
         self.buffer_updated(buffer_id)
@@ -2138,7 +2138,7 @@ impl NetworkModel {
             }),
         });
         buffer.timeline.sort_by_key(|record| record.order);
-        derive_read_projection(buffer);
+        derive_read_projection(buffer, self.notify.as_ref());
         self.dirty_timelines.insert(buffer_id);
         Some(())
     }
@@ -2268,7 +2268,7 @@ impl NetworkModel {
         buffer
             .timeline
             .retain(|record| reached.iter().all(|(id, _)| *id != record.id));
-        derive_read_projection(buffer);
+        derive_read_projection(buffer, self.notify.as_ref());
         self.dirty_timelines.insert(buffer_id);
         for (_, from_ms) in reached {
             if from_ms < page_oldest_ms {
@@ -2889,13 +2889,14 @@ impl NetworkModel {
         self.buffers.get(&buffer_id)?.key.as_ref()
     }
 
-    /// Projects each conversation's rule and returns the shown buffers whose rule changed.
+    /// Projects each conversation's rule and counts, and returns the shown buffers that changed.
     pub(crate) fn set_notify_rules(&mut self, rules: EffectiveRules) -> Vec<EngineToUi> {
         let mut changed = HashSet::new();
         for (id, buffer) in &mut self.buffers {
-            let notify = notify_projection(Some(&rules), buffer.key.as_ref());
-            if buffer.projection.notify != notify {
-                buffer.projection.notify = notify;
+            let before = buffer.projection.clone();
+            buffer.projection.notify = notify_projection(Some(&rules), buffer.key.as_ref());
+            derive_read_projection(buffer, Some(&rules));
+            if buffer.projection != before {
                 changed.insert(*id);
             }
         }
@@ -3207,7 +3208,7 @@ impl NetworkModel {
             buffer.pushed_history_retry_available = false;
         }
         buffer.projection.sync_state = history_sync_state(buffer);
-        derive_read_projection(buffer);
+        derive_read_projection(buffer, self.notify.as_ref());
         let completion = HistoryCompletion {
             buffer_id,
             at_start,
@@ -4030,7 +4031,7 @@ impl NetworkModel {
         if buffer.read_facts.mark() == previous_mark {
             return Vec::new();
         }
-        derive_read_projection(buffer);
+        derive_read_projection(buffer, self.notify.as_ref());
         vec![EngineToUi::BufferUpdated {
             buffer: buffer.projection.clone(),
         }]
@@ -4073,7 +4074,7 @@ impl NetworkModel {
         if buffer.read_facts.mark() == previous_mark {
             return (Vec::new(), advance);
         }
-        derive_read_projection(buffer);
+        derive_read_projection(buffer, self.notify.as_ref());
         (
             vec![EngineToUi::BufferUpdated {
                 buffer: buffer.projection.clone(),
@@ -4387,7 +4388,7 @@ impl NetworkModel {
             });
             let carry_read = buffer.read_facts.mark() > previous_mark;
             buffer.timeline.sort_by_key(|record| record.order);
-            derive_read_projection(buffer);
+            derive_read_projection(buffer, self.notify.as_ref());
             carry_read
         };
         self.dirty_timelines.insert(buffer_id);
@@ -4532,7 +4533,7 @@ impl NetworkModel {
             .and_then(|direct_key| self.directs.get(direct_key).copied());
         if let Some(id) = direct_id.or_else(|| self.names.get(&key).copied()) {
             if let Some(buffer) = self.buffers.get_mut(&id) {
-                set_available(buffer, None);
+                set_available(buffer, None, self.notify.as_ref());
             }
             if matches!(key, NameKey::Direct(_)) {
                 self.names.insert(key.clone(), id);
@@ -4774,7 +4775,7 @@ impl NetworkModel {
             buffer.read_facts.merge_stub(stub);
         }
         if let Some(buffer) = self.buffers.get_mut(&buffer_id) {
-            derive_read_projection(buffer);
+            derive_read_projection(buffer, self.notify.as_ref());
         }
         Ok(self.sort_buffer_order())
     }
@@ -4845,7 +4846,7 @@ impl NetworkModel {
                 .emitted_timeline
                 .retain(|item| !evicted.contains(&item.id));
             let previous_unread = buffer.projection.unread;
-            derive_read_projection(buffer);
+            derive_read_projection(buffer, self.notify.as_ref());
             if buffer.projection.unread != previous_unread {
                 output.push(EngineToUi::BufferUpdated {
                     buffer: buffer.projection.clone(),
@@ -5122,20 +5123,26 @@ fn confirmed_text(kind: &MessageKind, text: &str) -> String {
     action.params.unwrap_or_default().to_owned()
 }
 
-fn set_available(buffer: &mut BufferState, available: Option<bool>) {
+fn set_available(
+    buffer: &mut BufferState,
+    available: Option<bool>,
+    rules: Option<&EffectiveRules>,
+) {
     buffer.projection.available = available;
-    derive_read_projection(buffer);
+    derive_read_projection(buffer, rules);
 }
 
-fn derive_read_projection(buffer: &mut BufferState) {
+/// `rules` are the network's notification rules, once they have loaded.
+fn derive_read_projection(buffer: &mut BufferState, rules: Option<&EffectiveRules>) {
     let mark = buffer.read_facts.mark().map(ServerTimeMs::value);
     buffer.projection.read_at_ms = mark;
     derive_chat_projection(buffer);
-    (buffer.projection.unread, buffer.projection.mentions) = badge_counts(buffer);
+    (buffer.projection.unread, buffer.projection.mentions) =
+        badge_counts(buffer, rules.unwrap_or(&EffectiveRules::UNKNOWN));
 }
 
 /// Unavailable conversations appear in no list, so a count there would be a badge nobody can clear.
-fn badge_counts(buffer: &BufferState) -> (u64, u64) {
+fn badge_counts(buffer: &BufferState, rules: &EffectiveRules) -> (u64, u64) {
     if buffer.projection.available == Some(false) {
         return (0, 0);
     }
@@ -5145,7 +5152,11 @@ fn badge_counts(buffer: &BufferState) -> (u64, u64) {
     } else {
         unread
     };
-    let mentions = mention_count(&buffer.read_facts, false);
+    let mentions = buffer
+        .key
+        .as_ref()
+        .and_then(|key| rules.with_policy(key, |policy| mention_count(&buffer.read_facts, policy)))
+        .unwrap_or_default();
     (
         u64::try_from(unread).unwrap_or(u64::MAX),
         u64::try_from(mentions).unwrap_or(u64::MAX),
@@ -6008,7 +6019,7 @@ mod tests {
         pushed_messages::PushedMessage,
         reactions::{ReactionAction, ReactionActor, ReactionUpdate, ReactionVersion},
         read_model::{
-            AppBadgeConversation, BadgeCount, ConversationKind, MessageStub, ServerTimeMs,
+            AppBadgeConversation, BadgeCount, MessageStub, NotifyPolicy, ReadFacts, ServerTimeMs,
             app_badge_count, conversation_badge,
         },
         timeline::{
@@ -6481,23 +6492,32 @@ mod tests {
         (model, state, channel_id, direct_id)
     }
 
+    fn with_unknown_rules<T>(
+        model: &NetworkModel,
+        buffer_id: BufferId,
+        count: impl FnOnce(&ReadFacts, NotifyPolicy<'_>) -> T,
+    ) -> T {
+        let buffer = &model.buffers[&buffer_id];
+        crate::notify::EffectiveRules::UNKNOWN
+            .with_policy(buffer.key.as_ref().expect("a conversation"), |policy| {
+                count(&buffer.read_facts, policy)
+            })
+            .expect("a name the rules hold")
+    }
+
     fn projected_app_badge(
         model: &NetworkModel,
         channel_id: BufferId,
         direct_id: BufferId,
     ) -> usize {
-        app_badge_count([
-            AppBadgeConversation {
-                kind: ConversationKind::Channel,
-                facts: &model.buffers[&channel_id].read_facts,
-                muted: false,
-            },
-            AppBadgeConversation {
-                kind: ConversationKind::Direct,
-                facts: &model.buffers[&direct_id].read_facts,
-                muted: false,
-            },
-        ])
+        [channel_id, direct_id]
+            .into_iter()
+            .map(|buffer_id| {
+                with_unknown_rules(model, buffer_id, |facts, policy| {
+                    app_badge_count([AppBadgeConversation { facts, policy }])
+                })
+            })
+            .sum()
     }
 
     fn assert_exact_gap_fixture_badges(
@@ -6506,16 +6526,12 @@ mod tests {
         direct_id: BufferId,
     ) {
         assert_eq!(projected_app_badge(model, channel_id, direct_id), 3);
-        assert_eq!(
-            conversation_badge(&model.buffers[&direct_id].read_facts, false)
-                .map(|badge| badge.count),
-            Some(BadgeCount::Exact(2))
-        );
-        assert_eq!(
-            conversation_badge(&model.buffers[&channel_id].read_facts, false)
-                .map(|badge| badge.count),
-            Some(BadgeCount::Exact(1))
-        );
+        for (buffer_id, count) in [(direct_id, 2), (channel_id, 1)] {
+            assert_eq!(
+                with_unknown_rules(model, buffer_id, conversation_badge).map(|badge| badge.count),
+                Some(BadgeCount::Exact(count))
+            );
+        }
     }
 
     #[test]
@@ -9072,7 +9088,7 @@ mod tests {
             .expect("channel buffer exists");
         buffer.timeline.reverse();
 
-        derive_read_projection(buffer);
+        derive_read_projection(buffer, None);
 
         assert_eq!(
             buffer
@@ -11117,6 +11133,38 @@ mod tests {
         let buffer = &relaunched.buffers[&buffer_id];
         assert_eq!(buffer.read_facts.mark(), Some(ServerTimeMs::new(249)));
         assert_eq!(buffer.projection.unread, 1);
+    }
+
+    #[test]
+    fn mention_counts_follow_the_rules_and_a_muted_channel_keeps_its_mentions() {
+        use crate::notify::EffectiveRules;
+        use weblounge_notify_rules::{Level, decode};
+
+        let (mut model, state) = model(10);
+        let mention = incoming(
+            &state,
+            "weblounge: ping",
+            Some("m1"),
+            Some(1),
+            1,
+            TimelineOrigin::Live,
+        );
+        model.receive_incoming(mention, &state);
+        model.receive_incoming(direct_incoming(&state, "alice", "hi", 2), &state);
+        let channel = model.names[&NameKey::Channel(channel_name(&state, "#room"))];
+        let direct = model.names[&NameKey::Direct(nick_name(&state, "alice"))];
+        let mut mentions = |rules: &str| {
+            let updated =
+                model.set_notify_rules(EffectiveRules::new(decode(rules), Level::Mentions));
+            let mentions = [channel, direct].map(|id| model.buffers[&id].projection.mentions);
+            (mentions, updated.len())
+        };
+
+        assert_eq!(mentions(""), ([1, 1], 2));
+        assert_eq!(mentions("1 q=#room"), ([1, 1], 1));
+        assert_eq!(mentions("1 n=#room q=alice"), ([0, 0], 2));
+        assert_eq!(mentions("1 l=n"), ([0, 0], 2));
+        assert_eq!(mentions("1 l=n"), ([0, 0], 0));
     }
 
     #[test]

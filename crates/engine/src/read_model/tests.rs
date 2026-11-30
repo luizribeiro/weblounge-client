@@ -1,9 +1,45 @@
+use weblounge_notify_rules::{Conversation, FoldedName, Level, Rules, decode};
+
 use super::{
-    AppBadgeConversation, BadgeCount, BadgeKind, ConversationBadge, ConversationKind, Divider,
-    MAX_STUBS, MessageStub, ReadFacts, ServerTimeMs, SetOnceMerge, app_badge_count,
-    conversation_badge, divider, mention_count, merge_max, merge_set_once,
-    should_close_notification, unread_count,
+    AppBadgeConversation, BadgeCount, BadgeKind, ConversationBadge, Divider, MAX_STUBS,
+    MessageStub, NotifyPolicy, ReadFacts, ServerTimeMs, SetOnceMerge, app_badge_count,
+    conversation_badge, divider, mention_count, merge_max, merge_set_once, notifying_count,
+    should_close_notification, tab_count, unread_count,
 };
+
+/// A network's rules, as the key stores them, for a conversation named `#c` or `peer`.
+pub(super) struct TestRules {
+    rules: Rules,
+    name: FoldedName,
+    direct: bool,
+}
+
+impl TestRules {
+    pub(super) fn channel(rules: &str) -> Self {
+        Self::new(rules, "#c", false)
+    }
+
+    pub(super) fn direct(rules: &str) -> Self {
+        Self::new(rules, "peer", true)
+    }
+
+    fn new(rules: &str, name: &str, direct: bool) -> Self {
+        Self {
+            rules: decode(rules),
+            name: FoldedName::new(name).expect("valid name"),
+            direct,
+        }
+    }
+
+    pub(super) fn policy(&self) -> NotifyPolicy<'_> {
+        let conversation = if self.direct {
+            Conversation::Direct(&self.name)
+        } else {
+            Conversation::Channel(&self.name)
+        };
+        NotifyPolicy::new(&self.rules, Level::Mentions, conversation)
+    }
+}
 
 fn stub(msgid: impl Into<String>, time: i64, mention: bool) -> MessageStub {
     MessageStub {
@@ -185,13 +221,42 @@ fn count_is_the_number_of_known_peer_messages_strictly_after_the_mark() {
 }
 
 #[test]
-fn mention_count_obeys_the_mark_and_muting() {
+fn mention_count_obeys_the_mark_and_counts_while_muted_but_not_on_nothing() {
     let mut facts = ReadFacts::default();
+    facts.merge_stub(stub("read", 9, true));
     facts.merge_stub(stub("plain", 11, false));
     facts.merge_stub(stub("mention", 12, true));
+    facts.merge_mark(ServerTimeMs::new(10));
 
-    assert_eq!(mention_count(&facts, false), 1);
-    assert_eq!(mention_count(&facts, true), 0);
+    assert_eq!(mention_count(&facts, TestRules::channel("").policy()), 1);
+    assert_eq!(
+        mention_count(&facts, TestRules::channel("1 q=#c").policy()),
+        1
+    );
+    assert_eq!(
+        mention_count(&facts, TestRules::channel("1 n=#c").policy()),
+        0
+    );
+}
+
+#[test]
+fn notifying_and_tab_counts_follow_their_own_rules() {
+    let mut channel = ReadFacts::default();
+    channel.merge_stub(stub("plain", 11, false));
+    channel.merge_stub(stub("mention", 12, true));
+    let counts = |rules: &str| {
+        let rules = TestRules::channel(rules);
+        (
+            notifying_count(&channel, rules.policy()),
+            tab_count(&channel, rules.policy()),
+        )
+    };
+
+    assert_eq!(counts(""), (1, 1));
+    assert_eq!(counts("1 a=#c"), (2, 1));
+    assert_eq!(counts("1 a=#c q=#c"), (1, 0));
+    assert_eq!(counts("1 n=#c"), (0, 1));
+    assert_eq!(counts("1 l=n a=#c"), (2, 1));
 }
 
 #[test]
@@ -219,25 +284,39 @@ fn divider_uses_the_frozen_mark_and_gap() {
 fn conversation_badge_projects_exact_capped_and_mention_states() {
     let mut exact = ReadFacts::default();
     exact.merge_stub(stub("mention", 11, true));
+    let mut chatter = ReadFacts::default();
+    chatter.merge_stub(stub("chatter", 11, false));
+    let kind = |facts: &ReadFacts, rules: TestRules| {
+        conversation_badge(facts, rules.policy()).map(|badge| badge.kind)
+    };
     assert_eq!(
-        conversation_badge(&exact, false),
+        conversation_badge(&exact, TestRules::channel("").policy()),
         Some(ConversationBadge {
             count: BadgeCount::Exact(1),
             kind: BadgeKind::Mention,
         })
     );
     assert_eq!(
-        conversation_badge(&exact, true),
-        Some(ConversationBadge {
-            count: BadgeCount::Exact(1),
-            kind: BadgeKind::Unread,
-        })
+        kind(&exact, TestRules::channel("1 q=#c")),
+        Some(BadgeKind::Mention)
+    );
+    assert_eq!(
+        kind(&exact, TestRules::channel("1 n=#c q=#c")),
+        Some(BadgeKind::Quiet)
+    );
+    assert_eq!(
+        kind(&chatter, TestRules::channel("1 q=#c")),
+        Some(BadgeKind::Quiet)
+    );
+    assert_eq!(
+        kind(&exact, TestRules::direct("1 q=peer")),
+        Some(BadgeKind::Quiet)
     );
 
     let mut capped = ReadFacts::default();
     capped.merge_gap_until(ServerTimeMs::new(20));
     assert_eq!(
-        conversation_badge(&capped, false),
+        conversation_badge(&capped, TestRules::channel("").policy()),
         Some(ConversationBadge {
             count: BadgeCount::MoreThan99,
             kind: BadgeKind::Unread,
@@ -246,7 +325,7 @@ fn conversation_badge_projects_exact_capped_and_mention_states() {
 }
 
 #[test]
-fn app_badge_sums_direct_unread_and_channel_mentions() {
+fn app_badge_sums_what_would_notify() {
     let mut direct = ReadFacts::default();
     direct.merge_stub(stub("dm-1", 11, true));
     direct.merge_stub(stub("dm-2", 12, true));
@@ -254,20 +333,30 @@ fn app_badge_sums_direct_unread_and_channel_mentions() {
     channel.merge_stub(stub("plain", 13, false));
     channel.merge_stub(stub("highlight", 14, true));
 
-    assert_eq!(
+    let badge = |direct_rules: &TestRules, channel_rules: &TestRules| {
         app_badge_count([
             AppBadgeConversation {
-                kind: ConversationKind::Direct,
                 facts: &direct,
-                muted: false,
+                policy: direct_rules.policy(),
             },
             AppBadgeConversation {
-                kind: ConversationKind::Channel,
                 facts: &channel,
-                muted: false,
+                policy: channel_rules.policy(),
             },
-        ]),
-        3
+        ])
+    };
+
+    assert_eq!(badge(&TestRules::direct(""), &TestRules::channel("")), 3);
+    assert_eq!(
+        badge(
+            &TestRules::direct("1 q=peer"),
+            &TestRules::channel("1 a=#c")
+        ),
+        2
+    );
+    assert_eq!(
+        badge(&TestRules::direct("1 l=n"), &TestRules::channel("1 l=n")),
+        0
     );
 }
 
@@ -304,7 +393,11 @@ fn a_redacted_stub_stops_counting_and_stale_merges_cannot_restore_it() {
 
     assert!(facts.redact_stub("deleted"));
 
-    assert_eq!((unread_count(&facts), mention_count(&facts, false)), (1, 0));
+    let rules = TestRules::channel("");
+    assert_eq!(
+        (unread_count(&facts), mention_count(&facts, rules.policy())),
+        (1, 0)
+    );
     let mut later = facts.clone();
     later.merge(stale.clone());
     let mut earlier = stale;
