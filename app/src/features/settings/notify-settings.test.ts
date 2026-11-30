@@ -7,10 +7,10 @@ import {
   opsOnMentions,
 } from "./notify-rules-fixture";
 import {
+  controlNote,
   exceptionName,
   exceptionRows,
   exceptionValue,
-  levelNote,
   networkLevel,
   notifyControl,
   notifySummary,
@@ -130,10 +130,10 @@ describe("notify settings", () => {
       { state: "newer_format" } as const,
       { text: "Set by a newer weblounge.", tone: "neutral" },
     ],
-  ])("shows the %o save state beside the level", (save, note) => {
-    expect(levelNote(networkNotify({ rules: notifyRules({ save }) }))).toEqual(
-      note,
-    );
+  ])("shows the %o save state beside every control", (save, note) => {
+    const network = networkNotify({ rules: notifyRules({ save }) });
+    expect(controlNote(network, "level")).toEqual(note);
+    expect(controlNote(network, "exceptions")).toEqual(note);
   });
 
   it("puts a refused level change ahead of the save state", () => {
@@ -142,7 +142,12 @@ describe("notify settings", () => {
       refusal: { control: "level", messageKey: "engine.offline" },
     });
 
-    expect(levelNote(network)?.text).toBe("That command needs a connection.");
+    expect(controlNote(network, "level")?.text).toBe(
+      "That command needs a connection.",
+    );
+    expect(controlNote(network, "exceptions")?.text).toBe(
+      "Too many exceptions on this network. Reset one first.",
+    );
   });
 
   it("summarises one level, or that networks differ", () => {

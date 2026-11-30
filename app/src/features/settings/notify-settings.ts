@@ -131,8 +131,11 @@ function saveNote(save: NotifySaveState): SettingNote | undefined {
 }
 
 /** A refused change outranks the save state: it is the newer news. */
-export function levelNote(network: NetworkNotify): SettingNote | undefined {
-  return refusalNote(network.refusal, "level") ?? saveNote(network.rules.save);
+export function controlNote(
+  network: NetworkNotify,
+  control: NotifyControl,
+): SettingNote | undefined {
+  return refusalNote(network.refusal, control) ?? saveNote(network.rules.save);
 }
 
 export function refusalNote(

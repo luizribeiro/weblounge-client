@@ -3,7 +3,11 @@ import type { NotifyLevel } from "../../engine/generated/NotifyLevel";
 import { NOTIFY_LEVELS, networkLevelLabel } from "../../notify/notify-levels";
 import { platformEnvironment } from "../../platform/environment";
 import { t } from "../../strings";
-import { levelNote, type NetworkNotify, networkLevel } from "./notify-settings";
+import {
+  controlNote,
+  type NetworkNotify,
+  networkLevel,
+} from "./notify-settings";
 import { SegmentedChoice } from "./SegmentedChoice";
 import rowStyles from "./SettingRow.module.css";
 import { SettingStatus } from "./SettingStatus";
@@ -21,7 +25,7 @@ export function NotifyLevelRow(props: NotifyLevelRowProps) {
   const labelId = createUniqueId();
   const descriptionId = createUniqueId();
   const noteId = createUniqueId();
-  const note = () => levelNote(props.network);
+  const note = () => controlNote(props.network, "level");
   const phone = () => platformEnvironment().environment().shell === "mobile";
   return (
     <>
