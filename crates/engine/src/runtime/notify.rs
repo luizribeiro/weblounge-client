@@ -21,6 +21,8 @@ pub(super) enum RulesEvent {
     Connected,
     /// A session of this account stored the rules key; `None` once it was removed.
     Stored(Option<papo::MetadataValue>),
+    /// This account left the channel.
+    Parted(papo::ChannelName),
 }
 
 impl RulesEvent {
@@ -29,6 +31,9 @@ impl RulesEvent {
             papo::Event::Connected(_) => Some(Self::Connected),
             papo::Event::MetadataChanged(changed) if server_key::is_own(changed, state) => {
                 Some(Self::Stored(changed.value.clone()))
+            }
+            papo::Event::Parted(parted) if parted.actor_party == papo::Party::Me => {
+                Some(Self::Parted(parted.channel.name()))
             }
             _ => None,
         }
@@ -44,6 +49,7 @@ pub(super) fn handle(
     match event {
         RulesEvent::Connected => load(state, outbound, instance),
         RulesEvent::Stored(value) => stored_elsewhere(state, outbound, instance, value),
+        RulesEvent::Parted(channel) => forget_channel(state, outbound, instance, &channel),
     }
 }
 
@@ -219,25 +225,59 @@ pub(super) fn change(
         Err(message_key) => return rejected_command(command_id, message_key),
     };
     let connected = running.client.snapshot().is_connected();
-    let Some(rules) = running
+    if !running
         .notify
-        .as_mut()
-        .filter(|rules| connected || rules.source == Source::Device)
-    else {
+        .as_ref()
+        .is_some_and(|rules| connected || rules.source == Source::Device)
+    {
         return rejected_command(command_id, EngineMessageKey::Offline);
+    }
+    match apply_edit(state, outbound, running, edit) {
+        Ok(mut events) => {
+            events.push(EngineToUi::CommandResult { id: command_id });
+            events
+        }
+        Err(refusal) => rejected_command(command_id, refusal_key(refusal)),
+    }
+}
+
+/// The engine's own PART ends the channel's exception, so stale channels don't use up the key
+/// (N8). Closing a DM keeps the DM's, so a muted bot stays muted when it writes again.
+fn forget_channel(
+    state: &Arc<Mutex<RuntimeState>>,
+    outbound: &mpsc::UnboundedSender<EngineToUi>,
+    instance: u64,
+    channel: &papo::ChannelName,
+) {
+    let mut guard = lock(state);
+    let Some(running) = running_mut(&mut guard, instance) else {
+        return;
     };
-    if let Err(refusal) = rules.sync.edit(edit) {
-        return rejected_command(command_id, refusal_key(refusal));
-    }
-    let write = rules.sync.start_write().map(|write| (rules.source, write));
-    let mut events = publish(running);
-    let instance = running.instance;
+    let Ok(name) = FoldedName::new(channel.key()) else {
+        return;
+    };
+    let Ok(events) = apply_edit(state, outbound, running, Edit::Reset(name)) else {
+        return;
+    };
     drop(guard);
-    if let Some((source, write)) = write {
-        spawn_writes(state, outbound, instance, source, write);
+    send_events(outbound, events);
+}
+
+/// Shows `edit` at once and starts storing it, unless the rules refuse it.
+fn apply_edit(
+    state: &Arc<Mutex<RuntimeState>>,
+    outbound: &mpsc::UnboundedSender<EngineToUi>,
+    running: &mut RunningNetwork,
+    edit: Edit,
+) -> Result<Vec<EngineToUi>, Refusal> {
+    let Some(rules) = running.notify.as_mut() else {
+        return Ok(Vec::new());
+    };
+    rules.sync.edit(edit)?;
+    if let Some(write) = rules.sync.start_write() {
+        spawn_writes(state, outbound, running.instance, rules.source, write);
     }
-    events.push(EngineToUi::CommandResult { id: command_id });
-    events
+    Ok(publish(running))
 }
 
 fn edit_for(running: &RunningNetwork, change: &NotifyChange) -> Result<Edit, EngineMessageKey> {

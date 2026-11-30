@@ -455,3 +455,25 @@ async fn a_key_another_session_makes_public_is_removed_until_the_server_accepts(
     assert!(retried.ends_with(" METADATA * SET weblounge.org/notify"));
     assert_eq!(rules.level, Some(NotifyLevel::Nothing));
 }
+
+#[tokio::test]
+async fn leaving_a_channel_ends_its_exception_and_a_dm_keeps_its_own() {
+    let mut session = Session::new();
+    session
+        .connect_with_server_rules("1 q=#random,bender")
+        .await;
+    session.rules().await;
+    session.join("#random").await;
+    session.wire.server(":alice!a@host JOIN #random").await;
+    session.wire.server(":alice!a@host PART #random").await;
+    session.wire.server(":weblounge!u@host PART #random").await;
+    session
+        .process_until(|event| {
+            matches!(event, papo::Event::Parted(parted) if parted.actor_party == papo::Party::Me)
+        })
+        .await;
+
+    let write = session.sent("METADATA * SET").await;
+
+    assert!(write.ends_with(" METADATA * SET weblounge.org/notify :1 q=bender"));
+}
