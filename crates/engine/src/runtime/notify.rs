@@ -59,7 +59,7 @@ fn load(
     outbound: &mpsc::UnboundedSender<EngineToUi>,
     instance: u64,
 ) {
-    let Some((client, _, _)) = rules_io(state, instance) else {
+    let Some(RulesIo { client, .. }) = rules_io(state, instance) else {
         return;
     };
     match Source::detect(&client.snapshot()) {
@@ -86,7 +86,7 @@ fn load_from_device(
     outbound: &mpsc::UnboundedSender<EngineToUi>,
     instance: u64,
 ) {
-    let Some((_, label, storage)) = rules_io(state, instance) else {
+    let Some(RulesIo { label, storage, .. }) = rules_io(state, instance) else {
         return;
     };
     let (state, outbound) = (Arc::clone(state), outbound.clone());
@@ -331,7 +331,12 @@ fn spawn_writes(
     spawn_task(async move {
         let mut write = first;
         loop {
-            let Some((client, label, storage)) = rules_io(&state, instance) else {
+            let Some(RulesIo {
+                client,
+                label,
+                storage,
+            }) = rules_io(&state, instance)
+            else {
                 return;
             };
             let written = match source {
@@ -439,17 +444,23 @@ fn running_mut(state: &mut RuntimeState, instance: u64) -> Option<&mut RunningNe
         .filter(|running| running.instance == instance)
 }
 
-/// What a task needs to reach the network's rules, wherever they live: the connection, and the
-/// network label and storage of the device record.
-fn rules_io(
-    state: &Arc<Mutex<RuntimeState>>,
-    instance: u64,
-) -> Option<(papo::Client, String, super::RuntimeStorage)> {
+/// What a task needs to reach the network's rules, wherever they live.
+struct RulesIo {
+    client: papo::Client,
+    /// Names the network's device record.
+    label: String,
+    storage: super::RuntimeStorage,
+}
+
+fn rules_io(state: &Arc<Mutex<RuntimeState>>, instance: u64) -> Option<RulesIo> {
     let guard = lock(state);
     let running = guard
         .network
         .as_ref()
         .filter(|running| running.instance == instance)?;
-    let label = running.model.label().to_owned();
-    Some((running.client.clone(), label, guard.storage.clone()))
+    Some(RulesIo {
+        client: running.client.clone(),
+        label: running.model.label().to_owned(),
+        storage: guard.storage.clone(),
+    })
 }
