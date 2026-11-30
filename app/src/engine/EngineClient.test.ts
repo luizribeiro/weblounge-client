@@ -1444,8 +1444,11 @@ describe("WorkerEngineClient", () => {
       invalid: "14:05",
     },
     { field: "peer_bot", valid: true, invalid: "yes" },
+    { field: "notifying", valid: 3, invalid: "3" },
+    { field: "tab_count", valid: 2, invalid: null },
+    { field: "quiet", valid: true, invalid: 1 },
   ])(
-    "decodes a direct peer's $field and rejects invalid values",
+    "decodes a direct conversation's $field and rejects invalid values",
     ({ field, valid, invalid }) => {
       const { client, frames, port } = fixture();
       const listener = vi.fn();

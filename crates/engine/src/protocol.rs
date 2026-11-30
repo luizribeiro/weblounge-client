@@ -551,6 +551,14 @@ pub enum DirectIdentityState {
     DeferredCannotVerify,
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+const fn is_zero(count: &u64) -> bool {
+    *count == 0
+}
+
 /// UI projection of one engine buffer.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
 pub struct BufferProjection {
@@ -603,9 +611,22 @@ pub struct BufferProjection {
     /// Messages after the local read position.
     #[ts(type = "number")]
     pub unread: u64,
-    /// Unread messages mentioning the current nick.
+    /// Unread mentions that notify; in a direct message, every unread message that notifies.
     #[ts(type = "number")]
     pub mentions: u64,
+    /// Unread messages that would notify: what the app icon badge counts (design 41 N5).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[ts(as = "Option<u32>", optional)]
+    pub notifying: u64,
+    /// Unread direct messages and mentions, none while muted: what the browser tab counts
+    /// (design 41 N9).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[ts(as = "Option<u32>", optional)]
+    pub tab_count: u64,
+    /// The count is quiet: the conversation is muted and no unread mention notifies.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub quiet: bool,
     /// How the conversation notifies, once the network's rules are known; never for the server
     /// buffer.
     #[serde(default, skip_serializing_if = "Option::is_none")]

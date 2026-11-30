@@ -22,7 +22,8 @@ use crate::{
     pushed_messages::{PushedMessage, PushedMessageKind},
     reactions::{ReactionAction, ReactionActor, ReactionIndex, ReactionUpdate, ReactionVersion},
     read_model::{
-        MessageStub, ReadFacts, ServerTimeMs, has_unread_gap, mention_count, unread_count,
+        MessageStub, ReadFacts, ServerTimeMs, has_unread_gap, mention_count, notifying_count,
+        quiet, tab_count, unread_count,
     },
     redaction::{EarlyRedactions, REDACTED_PREVIEW, redact_projection, redactor_name},
     reply_quote::{LoadedRows, QuotableRow},
@@ -4605,6 +4606,9 @@ impl NetworkModel {
             member_count: (kind == BufferKind::Channel).then_some(0),
             unread: 0,
             mentions: 0,
+            notifying: 0,
+            tab_count: 0,
+            quiet: false,
             notify: notify_projection(self.notify.as_ref(), Some(&key)),
             read_at_ms: seed_mark_ms,
             last_message: None,
@@ -5137,14 +5141,28 @@ fn derive_read_projection(buffer: &mut BufferState, rules: Option<&EffectiveRule
     let mark = buffer.read_facts.mark().map(ServerTimeMs::value);
     buffer.projection.read_at_ms = mark;
     derive_chat_projection(buffer);
-    (buffer.projection.unread, buffer.projection.mentions) =
-        badge_counts(buffer, rules.unwrap_or(&EffectiveRules::UNKNOWN));
+    let counts = badge_counts(buffer, rules.unwrap_or(&EffectiveRules::UNKNOWN));
+    let projection = &mut buffer.projection;
+    projection.unread = counts.unread;
+    projection.mentions = counts.mentions;
+    projection.notifying = counts.notifying;
+    projection.tab_count = counts.tab;
+    projection.quiet = counts.quiet;
+}
+
+#[derive(Default)]
+struct BadgeCounts {
+    unread: u64,
+    mentions: u64,
+    notifying: u64,
+    tab: u64,
+    quiet: bool,
 }
 
 /// Unavailable conversations appear in no list, so a count there would be a badge nobody can clear.
-fn badge_counts(buffer: &BufferState, rules: &EffectiveRules) -> (u64, u64) {
+fn badge_counts(buffer: &BufferState, rules: &EffectiveRules) -> BadgeCounts {
     if buffer.projection.available == Some(false) {
-        return (0, 0);
+        return BadgeCounts::default();
     }
     let unread = unread_count(&buffer.read_facts);
     let unread = if has_unread_gap(&buffer.read_facts) || has_unread_transcript_gap(buffer) {
@@ -5152,15 +5170,30 @@ fn badge_counts(buffer: &BufferState, rules: &EffectiveRules) -> (u64, u64) {
     } else {
         unread
     };
-    let mentions = buffer
-        .key
-        .as_ref()
-        .and_then(|key| rules.with_policy(key, |policy| mention_count(&buffer.read_facts, policy)))
-        .unwrap_or_default();
-    (
-        u64::try_from(unread).unwrap_or(u64::MAX),
-        u64::try_from(mentions).unwrap_or(u64::MAX),
-    )
+    let facts = &buffer.read_facts;
+    let rule_counts = buffer.key.as_ref().and_then(|key| {
+        rules.with_policy(key, |policy| {
+            let mentions = mention_count(facts, policy);
+            (
+                mentions,
+                notifying_count(facts, policy),
+                tab_count(facts, policy),
+                quiet(policy, unread, mentions),
+            )
+        })
+    });
+    let (mentions, notifying, tab, quiet) = rule_counts.unwrap_or_default();
+    BadgeCounts {
+        unread: saturating_u64(unread),
+        mentions: saturating_u64(mentions),
+        notifying: saturating_u64(notifying),
+        tab: saturating_u64(tab),
+        quiet,
+    }
+}
+
+fn saturating_u64(count: usize) -> u64 {
+    u64::try_from(count).unwrap_or(u64::MAX)
 }
 
 fn has_unread_transcript_gap(buffer: &BufferState) -> bool {
@@ -5903,6 +5936,9 @@ fn server_buffer(
             member_count: None,
             unread: 0,
             mentions: 0,
+            notifying: 0,
+            tab_count: 0,
+            quiet: false,
             notify: None,
             read_at_ms: None,
             last_message: None,
@@ -6019,8 +6055,7 @@ mod tests {
         pushed_messages::PushedMessage,
         reactions::{ReactionAction, ReactionActor, ReactionUpdate, ReactionVersion},
         read_model::{
-            AppBadgeConversation, BadgeCount, MessageStub, NotifyPolicy, ReadFacts, ServerTimeMs,
-            app_badge_count, conversation_badge,
+            BadgeCount, MessageStub, NotifyPolicy, ReadFacts, ServerTimeMs, conversation_badge,
         },
         timeline::{
             Actor, FixedOffsetCalendar, ItemBody, LineEvent, LocalDay, ModeMeaning, ModeProjection,
@@ -6505,18 +6540,10 @@ mod tests {
             .expect("a name the rules hold")
     }
 
-    fn projected_app_badge(
-        model: &NetworkModel,
-        channel_id: BufferId,
-        direct_id: BufferId,
-    ) -> usize {
+    fn projected_app_badge(model: &NetworkModel, channel_id: BufferId, direct_id: BufferId) -> u64 {
         [channel_id, direct_id]
             .into_iter()
-            .map(|buffer_id| {
-                with_unknown_rules(model, buffer_id, |facts, policy| {
-                    app_badge_count([AppBadgeConversation { facts, policy }])
-                })
-            })
+            .map(|buffer_id| model.buffers[&buffer_id].projection.notifying)
             .sum()
     }
 
@@ -11165,6 +11192,92 @@ mod tests {
         assert_eq!(mentions("1 n=#room q=alice"), ([0, 0], 2));
         assert_eq!(mentions("1 l=n"), ([0, 0], 2));
         assert_eq!(mentions("1 l=n"), ([0, 0], 0));
+    }
+
+    #[test]
+    fn projected_counts_follow_each_conversation_rule() {
+        use crate::notify::EffectiveRules;
+        use weblounge_notify_rules::{Level, decode};
+
+        let (mut model, state) = model(10);
+        let channel_line = |channel: &str, text: &str, msgid: &str, time: i64| Incoming {
+            destination: IncomingDestination::Conversation(NameKey::Channel(channel_name(
+                &state, channel,
+            ))),
+            ..incoming(
+                &state,
+                text,
+                Some(msgid),
+                Some(time),
+                time,
+                TimelineOrigin::Live,
+            )
+        };
+        for message in [
+            channel_line("#room", "lunch anyone?", "r1", 1),
+            channel_line("#room", "weblounge: the deploy is green", "r2", 2),
+            channel_line("#quiet", "nothing to see", "q1", 3),
+            direct_incoming(&state, "alice", "hi", 4),
+            direct_incoming(&state, "bender", "beep", 5),
+        ] {
+            model.receive_incoming(message, &state);
+        }
+        let ids = [
+            NameKey::Channel(channel_name(&state, "#room")),
+            NameKey::Channel(channel_name(&state, "#quiet")),
+            NameKey::Direct(nick_name(&state, "alice")),
+            NameKey::Direct(nick_name(&state, "bender")),
+        ]
+        .map(|key| model.names[&key]);
+        let mut counts = |rules: &str| {
+            model.set_notify_rules(EffectiveRules::new(decode(rules), Level::Mentions));
+            ids.map(|id| {
+                let buffer = &model.buffers[&id].projection;
+                (
+                    buffer.mentions,
+                    buffer.notifying,
+                    buffer.tab_count,
+                    buffer.quiet,
+                )
+            })
+        };
+
+        assert_eq!(
+            counts(""),
+            [
+                (1, 1, 1, false),
+                (0, 0, 0, false),
+                (1, 1, 1, false),
+                (1, 1, 1, false)
+            ]
+        );
+        assert_eq!(
+            counts("1 a=#room,#quiet q=#quiet,bender"),
+            [
+                (1, 2, 1, false),
+                (0, 0, 0, true),
+                (1, 1, 1, false),
+                (0, 0, 0, true)
+            ]
+        );
+        assert_eq!(
+            counts("1 q=#room"),
+            [
+                (1, 1, 0, false),
+                (0, 0, 0, false),
+                (1, 1, 1, false),
+                (1, 1, 1, false)
+            ]
+        );
+        assert_eq!(
+            counts("1 l=n a=#quiet"),
+            [
+                (0, 0, 1, false),
+                (0, 1, 0, false),
+                (0, 0, 1, false),
+                (0, 0, 1, false)
+            ]
+        );
     }
 
     #[test]

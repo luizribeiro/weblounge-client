@@ -3,7 +3,7 @@ use weblounge_notify_rules::{Conversation, FoldedName, Level, Rules, decode};
 use super::{
     AppBadgeConversation, BadgeCount, BadgeKind, ConversationBadge, Divider, MAX_STUBS,
     MessageStub, NotifyPolicy, ReadFacts, ServerTimeMs, SetOnceMerge, app_badge_count,
-    conversation_badge, divider, mention_count, merge_max, merge_set_once, notifying_count,
+    conversation_badge, divider, mention_count, merge_max, merge_set_once, notifying_count, quiet,
     should_close_notification, tab_count, unread_count,
 };
 
@@ -322,6 +322,16 @@ fn conversation_badge_projects_exact_capped_and_mention_states() {
             kind: BadgeKind::Unread,
         })
     );
+}
+
+#[test]
+fn only_a_muted_count_without_a_notifying_mention_is_quiet() {
+    let muted = TestRules::channel("1 q=#c");
+
+    assert!(quiet(muted.policy(), 3, 0));
+    assert!(!quiet(muted.policy(), 3, 1));
+    assert!(!quiet(muted.policy(), 0, 0));
+    assert!(!quiet(TestRules::channel("").policy(), 3, 0));
 }
 
 #[test]

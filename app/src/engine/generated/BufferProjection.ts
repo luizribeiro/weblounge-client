@@ -78,9 +78,22 @@ member_count?: number,
  */
 unread: number,
 /**
- * Unread messages mentioning the current nick.
+ * Unread mentions that notify; in a direct message, every unread message that notifies.
  */
 mentions: number,
+/**
+ * Unread messages that would notify: what the app icon badge counts (design 41 N5).
+ */
+notifying?: number,
+/**
+ * Unread direct messages and mentions, none while muted: what the browser tab counts
+ * (design 41 N9).
+ */
+tab_count?: number,
+/**
+ * The count is quiet: the conversation is muted and no unread mention notifies.
+ */
+quiet?: boolean,
 /**
  * How the conversation notifies, once the network's rules are known; never for the server
  * buffer.

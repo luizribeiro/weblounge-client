@@ -1202,6 +1202,9 @@ function decodeBuffer(value: unknown): BufferProjection | undefined {
     ) ||
     typeof value.unread !== "number" ||
     typeof value.mentions !== "number" ||
+    !(value.notifying === undefined || typeof value.notifying === "number") ||
+    !(value.tab_count === undefined || typeof value.tab_count === "number") ||
+    !(value.quiet === undefined || typeof value.quiet === "boolean") ||
     (value.notify !== undefined && notify === undefined) ||
     !(value.read_at_ms === undefined || typeof value.read_at_ms === "number") ||
     (value.last_message !== undefined && lastMessage === undefined) ||
@@ -1243,6 +1246,9 @@ function decodeBuffer(value: unknown): BufferProjection | undefined {
       : { member_count: value.member_count }),
     unread: value.unread,
     mentions: value.mentions,
+    ...(value.notifying === undefined ? {} : { notifying: value.notifying }),
+    ...(value.tab_count === undefined ? {} : { tab_count: value.tab_count }),
+    ...(value.quiet === undefined ? {} : { quiet: value.quiet }),
     ...(notify === undefined ? {} : { notify }),
     ...(value.read_at_ms === undefined ? {} : { read_at_ms: value.read_at_ms }),
     ...(lastMessage === undefined ? {} : { last_message: lastMessage }),

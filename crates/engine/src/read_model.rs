@@ -467,6 +467,12 @@ pub fn has_unread_gap(facts: &ReadFacts) -> bool {
         .is_some_and(|gap| facts.mark.is_none_or(|mark| gap > mark))
 }
 
+/// Whether the conversation's count is quiet: it is muted and no unread mention notifies.
+#[must_use]
+pub fn quiet(policy: NotifyPolicy<'_>, unread: usize, mentions: usize) -> bool {
+    unread > 0 && mentions == 0 && policy.muted()
+}
+
 /// Derives the in-app badge from known peer-message facts.
 #[must_use]
 pub fn conversation_badge(
@@ -478,6 +484,7 @@ pub fn conversation_badge(
     if unread == 0 && !has_gap {
         return None;
     }
+    let mentions = mention_count(facts, policy);
 
     Some(ConversationBadge {
         count: if unread > 99 || has_gap {
@@ -485,10 +492,10 @@ pub fn conversation_badge(
         } else {
             BadgeCount::Exact(unread)
         },
-        kind: if mention_count(facts, policy) > 0 {
-            BadgeKind::Mention
-        } else if policy.muted() {
+        kind: if quiet(policy, unread.max(usize::from(has_gap)), mentions) {
             BadgeKind::Quiet
+        } else if mentions > 0 {
+            BadgeKind::Mention
         } else {
             BadgeKind::Unread
         },
