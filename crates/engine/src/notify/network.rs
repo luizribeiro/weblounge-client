@@ -7,6 +7,8 @@ use super::{
 pub(crate) struct NetworkRules {
     pub(crate) source: Source,
     pub(crate) sync: RulesSync,
+    /// The device's copy of the rules is on its way to the server, and goes once stored there.
+    pub(crate) uploading_device_copy: bool,
 }
 
 impl NetworkRules {
@@ -14,6 +16,7 @@ impl NetworkRules {
         Self {
             source,
             sync: RulesSync::new(stored),
+            uploading_device_copy: false,
         }
     }
 

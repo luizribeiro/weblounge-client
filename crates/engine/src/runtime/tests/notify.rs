@@ -425,9 +425,9 @@ async fn a_key_the_server_shows_to_everyone_is_removed_and_the_device_keeps_the_
 #[tokio::test]
 async fn a_key_another_session_makes_public_is_removed_until_the_server_accepts() {
     let mut session = Session::new();
-    session.seed_device_rules("1 l=n").await;
     session.connect_with_server_rules("1 l=m").await;
     session.rules().await;
+    session.seed_device_rules("1 l=n").await;
     session
         .wire
         .server(":offline.test METADATA weblounge weblounge.org/notify * :1 l=a")
@@ -507,4 +507,64 @@ async fn a_failed_first_read_is_retried_after_a_backoff() {
         (rules.source, rules.level),
         (NotifySource::Server, Some(NotifyLevel::Nothing))
     );
+}
+
+const KEY_ABSENT: &str = "766 weblounge weblounge weblounge.org/notify :Key not set";
+
+#[tokio::test]
+async fn rules_kept_on_the_device_move_to_a_server_that_has_none() {
+    let mut session = Session::new();
+    session.seed_device_rules("1 l=n q=#random").await;
+    session.connect_answering_read(KEY_ABSENT).await;
+
+    let upload = session.sent("METADATA * SET").await;
+    session
+        .answer(&upload, &format!("{KEY_REPLY} :1 l=n q=#random"))
+        .await;
+    let saved = session
+        .rules_until(|rules| rules.save == NotifySaveState::Saved && !rules.exceptions.is_empty())
+        .await;
+
+    assert!(upload.ends_with(" METADATA * SET weblounge.org/notify :1 l=n q=#random"));
+    assert_eq!(
+        (saved.source, saved.level, saved.exceptions.len()),
+        (NotifySource::Server, Some(NotifyLevel::Nothing), 1)
+    );
+    assert_eq!(session.device_rules().await, "");
+}
+
+#[tokio::test]
+async fn rules_the_server_already_keeps_win_over_the_device_copy() {
+    let mut session = Session::new();
+    session.seed_device_rules("1 q=#random").await;
+    session.connect_with_server_rules("1 l=a").await;
+
+    let rules = session.rules().await;
+
+    assert_eq!(
+        (rules.source, rules.level, rules.exceptions.len()),
+        (NotifySource::Server, Some(NotifyLevel::Every), 0)
+    );
+    assert_eq!(session.device_rules().await, "");
+}
+
+#[tokio::test]
+async fn a_refused_upload_keeps_the_device_copy_for_the_next_connection() {
+    let mut session = Session::new();
+    session.seed_device_rules("1 q=#random").await;
+    session.connect_answering_read(KEY_ABSENT).await;
+
+    let upload = session.sent("METADATA * SET").await;
+    session
+        .answer(
+            &upload,
+            "FAIL METADATA KEY_NO_PERMISSION weblounge weblounge.org/notify :Not allowed",
+        )
+        .await;
+    let refused = session
+        .rules_until(|rules| matches!(rules.save, NotifySaveState::Failed { .. }))
+        .await;
+
+    assert!(refused.exceptions.is_empty());
+    assert_eq!(session.device_rules().await, "1 q=#random");
 }

@@ -59,26 +59,71 @@ fn load(
     outbound: &mpsc::UnboundedSender<EngineToUi>,
     instance: u64,
 ) {
-    let Some(RulesIo { client, .. }) = rules_io(state, instance) else {
+    let Some(RulesIo {
+        client,
+        label,
+        storage,
+    }) = rules_io(state, instance)
+    else {
         return;
     };
     match Source::detect(&client.snapshot()) {
         source @ Source::Server { .. } => {
             let (state, outbound) = (Arc::clone(state), outbound.clone());
             spawn_task(async move {
-                match retrying(&client, || server_key::read(&client)).await {
-                    Some(Some(value)) if server_key::is_public(&value) => {
-                        leave_public_key(&state, &outbound, instance);
-                    }
-                    Some(value) => {
-                        install(&state, &outbound, instance, source, server_key::text(value));
-                    }
-                    None => {}
+                let Some(value) = retrying(&client, || server_key::read(&client)).await else {
+                    return;
+                };
+                if value.as_ref().is_some_and(server_key::is_public) {
+                    leave_public_key(&state, &outbound, instance);
+                    return;
+                }
+                let device_copy = notify::device::load(storage.as_ref(), &label)
+                    .await
+                    .unwrap_or_default();
+                let absent = value.is_none();
+                if !absent && !device_copy.is_empty() {
+                    _ = notify::device::store(storage.as_ref(), &label, &KeyWrite::Delete).await;
+                }
+                install(&state, &outbound, instance, source, server_key::text(value));
+                if absent && !device_copy.is_empty() {
+                    upload_device_copy(&state, &outbound, instance, &device_copy);
                 }
             });
         }
         Source::Device => load_from_device(state, outbound, instance),
     }
+}
+
+/// Rules kept on this device while the server didn't keep them (before it advertised the
+/// token) move to the server, which pushes by them. A refused upload leaves the device copy
+/// for the next connection.
+fn upload_device_copy(
+    state: &Arc<Mutex<RuntimeState>>,
+    outbound: &mpsc::UnboundedSender<EngineToUi>,
+    instance: u64,
+    device_copy: &str,
+) {
+    let mut guard = lock(state);
+    let Some(running) = running_mut(&mut guard, instance) else {
+        return;
+    };
+    let adopt = Edit::Adopt(weblounge_notify_rules::decode(device_copy));
+    let Ok(events) = apply_edit(state, outbound, running, adopt) else {
+        return;
+    };
+    if let Some(rules) = running.notify.as_mut() {
+        rules.uploading_device_copy = true;
+    }
+    drop(guard);
+    send_events(outbound, events);
+}
+
+fn uploading_device_copy(state: &Arc<Mutex<RuntimeState>>, instance: u64, source: Source) -> bool {
+    let mut guard = lock(state);
+    running_mut(&mut guard, instance)
+        .and_then(|running| running.notify.as_ref())
+        .is_some_and(|rules| rules.source == source && rules.uploading_device_copy)
 }
 
 fn load_from_device(
@@ -343,6 +388,11 @@ fn spawn_writes(
                 Source::Server { .. } => store_on_server(&client, &write).await,
                 Source::Device => store_on_device(storage.as_ref(), &label, write).await,
             };
+            if matches!(written, Written::Stored(_))
+                && uploading_device_copy(&state, instance, source)
+            {
+                _ = notify::device::store(storage.as_ref(), &label, &KeyWrite::Delete).await;
+            }
             write = match settle(&state, &outbound, instance, source, written) {
                 Some(Step::Write(next)) => next,
                 Some(Step::RetryAfter(wait)) => {
@@ -411,10 +461,14 @@ fn settle(
         .notify
         .as_mut()
         .filter(|rules| rules.source == source)?;
+    let uploaded = std::mem::take(&mut rules.uploading_device_copy);
     let next = match written {
         Written::Stored(value) => rules.sync.write_stored(value).map(Step::Write),
         Written::Failed(reason) => rules.sync.write_failed(reason).map(Step::Write),
-        Written::RateLimited => Some(Step::RetryAfter(rules.sync.write_rate_limited())),
+        Written::RateLimited => {
+            rules.uploading_device_copy = uploaded;
+            Some(Step::RetryAfter(rules.sync.write_rate_limited()))
+        }
         Written::Public => {
             drop(guard);
             leave_public_key(state, outbound, instance);

@@ -9,6 +9,8 @@ pub(crate) enum Edit {
     /// A direct message has no level of its own, so any stored one goes with the change.
     DirectMute(FoldedName, bool),
     Reset(FoldedName),
+    /// The rules this device kept while the server stored none, which replace the server's.
+    Adopt(Rules),
 }
 
 impl Edit {
@@ -29,6 +31,7 @@ impl Edit {
             }
             Self::DirectMute(name, muted) => rules.set_conversation(name.clone(), None, *muted),
             Self::Reset(name) => rules.set_conversation(name.clone(), None, false),
+            Self::Adopt(adopted) => rules.clone_from(adopted),
         }
     }
 }
@@ -85,6 +88,14 @@ mod tests {
         assert_eq!(
             applied("1 m=#ops", &Edit::NetworkLevel(Level::Nothing)),
             decode("1 l=n m=#ops")
+        );
+    }
+
+    #[test]
+    fn adopting_rules_replaces_the_level_and_every_exception() {
+        assert_eq!(
+            applied("1 l=a q=#ops", &Edit::Adopt(decode("1 l=n q=#random"))),
+            decode("1 l=n q=#random")
         );
     }
 }
