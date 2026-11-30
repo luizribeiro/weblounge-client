@@ -20,6 +20,7 @@ unsafe extern "C" {
         new_messages: *const c_char,
     ) -> *mut c_char;
     fn weblounge_string_free(value: *mut c_char);
+    fn weblounge_chatter_sounds(line_ms: u64, has_shown: bool, shown_ms: u64) -> bool;
 }
 
 fn lent(bytes: &[u8]) -> WebloungeBytes {
@@ -171,6 +172,25 @@ fn counts_a_body_through_the_c_abi() {
         take(unsafe { weblounge_counted_notification_body(body.as_ptr(), 4, template.as_ptr()) });
 
     assert_eq!(counted.as_deref(), Some("lunch?\n· 4 new messages"));
+}
+
+#[test]
+fn decides_whether_chatter_sounds_through_the_c_abi() {
+    let shown = 1_764_500_000_000;
+    let minute = 60_000;
+
+    // SAFETY: the function takes plain values.
+    let (first, soon, after_a_quiet_spell) = unsafe {
+        (
+            weblounge_chatter_sounds(shown, false, 0),
+            weblounge_chatter_sounds(shown + minute, true, shown),
+            weblounge_chatter_sounds(shown + 5 * minute, true, shown),
+        )
+    };
+
+    assert!(first);
+    assert!(!soon);
+    assert!(after_a_quiet_spell);
 }
 
 #[test]

@@ -7,6 +7,8 @@
 
 use std::ffi::{CStr, CString, c_char};
 
+use weblounge_notify_rules::{Stream, sounds};
+
 use crate::{NotificationStrings, RouteKeys, RouteMeta, counted_body, prepare_notification_json};
 
 /// Bytes the caller lends for the duration of one call.
@@ -98,6 +100,14 @@ pub unsafe extern "C" fn weblounge_counted_notification_body(
             new_messages: new_messages.to_owned(),
         },
     ))
+}
+
+/// Whether a channel's chatter line sounds; see [`weblounge_notify_rules::sounds`]. `shown_ms`
+/// is the server time of the chatter its conversation still shows, when `has_shown`; times are
+/// milliseconds since the Unix epoch.
+#[unsafe(no_mangle)]
+pub extern "C" fn weblounge_chatter_sounds(line_ms: u64, has_shown: bool, shown_ms: u64) -> bool {
+    sounds(Stream::Chatter, line_ms, has_shown.then_some(shown_ms))
 }
 
 /// Releases a string this library returned. Null is ignored.

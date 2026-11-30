@@ -1,6 +1,7 @@
 #ifndef WEBLOUNGE_PUSH_PAYLOAD_H
 #define WEBLOUNGE_PUSH_PAYLOAD_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -25,6 +26,10 @@ char *weblounge_prepare_notification(WebloungeBytes ciphertext,
 char *weblounge_counted_notification_body(const char *body,
                                           uint32_t count,
                                           const char *new_messages);
+
+/* Whether a channel's chatter line sounds: it does unless its conversation still shows chatter
+ * (has_shown, from shown_ms) less than notify-rules' quiet spell older. Times are Unix ms. */
+bool weblounge_chatter_sounds(uint64_t line_ms, bool has_shown, uint64_t shown_ms);
 
 /* Releases a string this library returned; NULL is ignored. */
 void weblounge_string_free(char *value);
