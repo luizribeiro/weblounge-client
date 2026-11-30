@@ -28,6 +28,14 @@ push (07), rendering (11), virtualization (12), composer (13), selection (15), s
 onboarding (18), and hosted mode (20) remain undesigned. Subsystem 03 nevertheless
 settles hosted mode's existing concierge OAuth-to-SASL handover so later design does not reopen it.
 
+## Later documents
+
+Designs 22–40 are not indexed here yet (DC3); see the directory.
+
+| Subsystem | Document | Primary decision |
+|---|---|---|
+| Notification rules | [41-notification-rules.md](41-notification-rules.md) | Levels, overrides and mutes live in an owner-only Ergo metadata key that the push path reads. |
+
 ## Repository and dependency boundaries
 
 ```text

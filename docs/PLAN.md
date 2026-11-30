@@ -30,11 +30,10 @@ pointer says. "Memory" is the maintainer's session notes, not the repo.
 - DL2: show a subtle "checking connection" hint during the 4s foreground probe on return to the foreground (none today). Design 03.
 - DL3: re-allow codex launches via an allow rule in `.claude/settings.local.json` (the classifier denies the tmux launch). Memory.
 - DL4: notification title format for channels (offered, unanswered). Design 23.
-- DL5: where notification rules live: per-account on the server (`weblounge.org/notify-rules` Ergo extension) or device-local; deferred past v1. Design 23 §Later, design 29.
 - DL6: telemetry; the design is agreed, do not build it without talking to Luiz. Memory.
 - DL7: which shell tablets and iPad (with trackpad) get; mobile shell for now. Design 09, design 10.
 - DL8: small unanswered design questions: notice form `-nick- text` vs `<nick>` (design 15); whether durable drafts roam through an account service, and `/topic` with no text (design 13); account-wide push lease vs activity-based lease (design 23 decision 6).
-- DL9: papo gaps, on the papo agenda: typed `mute`, `BanTarget`, `motd()`/`whowas()`, typed CTCP are "later" in papo; search waits (soju-only); stabilise `unstable` in the order bouncer, persistence, webpush; ordered endpoint failover; filehost EXTJWT. `docs/design/commands-catalog.md` §Gaps, design 03.
+- DL9: papo gaps, on the papo agenda: typed `mute`, `BanTarget`, `motd()`/`whowas()`, typed CTCP are "later" in papo; search waits (soju-only); stabilise `unstable` in the order bouncer, persistence, webpush; ordered endpoint failover; filehost EXTJWT; a typed METADATA `RATE_LIMITED` refusal with its retry-after (design 41). `docs/design/commands-catalog.md` §Gaps, design 03.
 - DL10: should the sidebar and phone header wordmark also say "weblounge β" on beta? Only the tab and window title do today. Design 37.
 - DL12: the native build number. The shells publish their displayed version (`0.2.0+3`) but not `CFBundleVersion`, so About shows no build number; adding it needs a new native build. Design 38.
 
@@ -97,6 +96,12 @@ pointer says. "Memory" is the maintainer's session notes, not the repo.
 - F54: phone message headers start with the time, then the nick: `14:05 alice` (Luiz, 2026-11-23). Done in 86a3917b. The muted time keeps the shared `formatTime` format and appears once per header; a grouped message (same sender and minute) shows none of its own. The time reserves the locale's widest time, so nicks align across headers; a bot's robot icon still follows the nick, and desktop is unchanged. Design 09 "Phone message rows"; `app/e2e/phone-layout.spec.ts`. Open: a phone row has no accessible name of its own, so a screen reader reads a header as "14:05 alice text" in DOM order and a grouped message as its text alone.
 - F55: on the phone, swiping a chat row never leaves or closes it (Luiz). Done in b713e82b..98a6f131: a swipe of any length or speed stops once Read and Close or Leave are showing and settles the row open; only a tap on the button closes the DM (with Undo) or asks to leave the channel; a tap on the row or a swipe back closes the row. The 60% full-swipe close is gone. Design 15 "Phone conversation actions"; `app/e2e/close-phone.spec.ts`.
 - F53: three presence states in the UI (feedback #45). Added in 07832fe4, c6c2829b, 89e70cb0: offline is a hollow ring, away a filled muted dot, online the filled online colour; a bot's robot is the online colour or muted for away and offline. Shown in sidebar and switcher rows, on the phone chat-list avatar, and as "Direct message · online" under desktop and phone DM titles; unknown shows no dot. Design 40; `app/e2e/dm-presence.spec.ts`, `app/e2e/sidebar-presence.spec.ts`. Open: the phone row's accessible name doesn't say the presence yet (the sidebar's does); online and away differ by colour only, weakest in Lounge (1.1:1 luminance) and n.e. (1.7:1).
+- F56: notification rules phase 1 (N1–N7, Luiz 2026-11-30): per-network level, per-channel override, mute, app badge = what would notify, Settings → Notifications with Exceptions, desktop menu and header bell, phone swipe/sheet/picker, `/mute` `/unmute` `/notify`, stacked channel notifications. Two Ergo patches on `luizribeiro/ergo` (owner-only metadata prefixes; push reads `weblounge.org/notify`). Build order in design 41.
+- F57: timed mute (for an hour, until tomorrow). Design 41 N7.
+- F58: keywords that notify like a mention. Design 41 N7.
+- F59: "Messages from bots" switch; until then bots notify like anyone. Design 41 N7.
+- F60: pause all notifications; the phone's Focus covers it for now. Design 41 N7.
+- F61: more exceptions than one `weblounge.org/notify` value holds (330 bytes, about 30); the change is refused today. Design 41.
 #### Bugs
 - B1: unreproduced older issues: Firefox offline shell, cached to live chat-list swap losing taps, the motion layer intercepting a tap, papo's empty-WHO `TargetGone` case, the origin of a `.376` MARKREAD. Memory.
 - B2: Chromium phone-layout bot-icon DOM-detachment transient seen once, passed in isolation; root-cause it if it recurs on CI. `app/e2e/phone-layout.spec.ts`.
@@ -189,6 +194,7 @@ pointer says. "Memory" is the maintainer's session notes, not the repo.
 - SV5: serve `"channel": "beta"` in beta.weblounge.org's `/config.json` (irc.weblounge.org may send `"release"` or nothing); irc.weblounge.org is switching to the client at `v0.2.0` (64b912c4). Design 37.
 - SV6: keep each client pin (beta, release) with its version, `{ rev; version; }` from `node apps/tauri/release/describe-version.mjs <rev>`, build `clientPackages.app.withVersion version`, and build the push relay from the beta pin. `docs/RELEASING.md`, design 37.
 - SV7: serve uploads on files.weblounge.org with `Cache-Control: public, max-age=2592000, immutable` (the 30 days they are kept). Their names are random and their bytes never change, but the upload location in `services/files.nix` sets no `Cache-Control` or `Expires`, so browsers fall back to heuristic freshness from Last-Modified and revalidate every image once it lapses. B51.
+- SV8: deploy Ergo with design 41's two exported patches and `metadata.private-key-prefixes: ["weblounge.org/"]`, `webpush.notify-rules: {enabled: true, default-level: every}`. Design 41.
 
 #### Device checks
 - V4: real iOS/Android/Tauri checks of long-press, rubber-band, Dynamic Type and native menus. Design 15.
@@ -200,12 +206,15 @@ pointer says. "Memory" is the maintainer's session notes, not the repo.
   the first 100ms, no Paint/Composite records per frame on the moving screen during the slide or
   drag, and in the Layers tab that the screen and its `[data-edge-shadow]` are composited with no
   per-frame repaints. Also confirm the leading-edge shadow still fades on push, pop and swipe.
+- V8: does the iPhone home-screen web app replace a channel's stacked notification silently? If not, every chatter line there sounds. Design 41 Stacking.
 
 #### Docs and housekeeping
 - DC1: remove stray worktrees and branches (`~/weblounge-client-*`, old `bump-previous-*` pins, `.claude/worktrees/agent-*`); keep `~/weblounge-client-tap-recovery` for reference.
 - DC2: update design 14 for the switcher vs command palette split and design 29 for how "Add network" fits Settings.
+- DC3: index designs 22–40 in `docs/design/README.md`; only milestone 1 and 41 are listed.
 
 ### Done recently
+- 2026-11-30: notification rules designed (design 41, `docs/reference/notification-settings.html`); DL5 decided: rules live per account in an owner-only Ergo metadata key. Work is F56.
 - 2026-11-24: a DM peer who messages us shows online at once instead of after its `MONITOR`
   reply, which Ergo's fakelag spaces 500 ms apart, so a burst of DMs kept updating the sidebar
   for seconds (the `sidebar-jump.spec.ts` idle audit). A live line from a peer the DM watches
