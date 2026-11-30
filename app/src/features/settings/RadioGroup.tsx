@@ -22,6 +22,7 @@ export function RadioGroup<T extends string>(props: RadioGroupProps<T>) {
       aria-labelledby={props.labelledBy}
       class={props.class}
       data-horizontal-scroll={props["data-horizontal-scroll"]}
+      data-stretch={props["data-stretch"]}
       role="radiogroup"
     >
       <For each={props.values}>

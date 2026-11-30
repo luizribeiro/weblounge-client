@@ -39,11 +39,16 @@
   outline-offset: 1px;
 }
 
+.group[data-stretch="true"],
 [data-settings-layout="phone"] .group {
   width: 100%;
 }
 
-[data-settings-layout="phone"] .choice {
+.group[data-stretch="true"] .choice,
+[data-settings-layout="phone"] .group .choice {
   flex: 1;
+}
+
+[data-settings-layout="phone"] .group .choice {
   min-height: 36px;
 }

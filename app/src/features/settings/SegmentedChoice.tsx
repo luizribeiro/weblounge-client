@@ -8,6 +8,8 @@ interface SegmentedChoiceProps<T extends string> {
   readonly label: (value: T) => string;
   readonly value: T | undefined;
   readonly onChange: (value: T) => void;
+  /** Equal choices across the row, for a control stacked under its label. */
+  readonly stretch?: boolean | undefined;
 }
 
 export function SegmentedChoice<T extends string>(
@@ -17,6 +19,7 @@ export function SegmentedChoice<T extends string>(
     <RadioGroup
       choiceClass={styles.choice}
       class={styles.group}
+      data-stretch={props.stretch === true ? "true" : undefined}
       describedBy={props.describedBy}
       labelledBy={props.labelledBy}
       onChange={props.onChange}
