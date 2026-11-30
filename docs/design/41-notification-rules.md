@@ -210,7 +210,7 @@ trusts server storage only with this token, which therefore also promises privac
 - **papo** owns METADATA (`Client::metadata()`: `get`, `set`, `remove`, `subscribe`) and the
   `MetadataChanged` event. The engine subscribes after `Connected`, never through the builder's
   `metadata_subscriptions` (that fails the connection where the cap is missing). papo reports a
-  `RATE_LIMITED` refusal as `Refusal::Other` without its retry-after: a papo ask.
+  `RATE_LIMITED` refusal as `Refusal::RateLimited` but without its retry-after: a papo ask.
 - **Engine** owns, per network: the source (server when `Isupport::get("weblounge.org/NOTIFY")`
   and the metadata feature are present, else device), the decoded rules, the save state, writes
   and coalescing. It refuses server storage, deleting the key and falling back to the device, if a
@@ -218,10 +218,15 @@ trusts server storage only with this token, which therefore also promises privac
   read stub.
   - `EngineRequest::ChangeNotify { network, change }` with
     `NotifyChange = NetworkLevel(Level) | ConversationLevel { buffer, level: Option<Level> } |
-    Mute { buffer, muted } | Reset { buffer }`. A DM `ConversationLevel` is a typed refusal.
+    Mute { buffer, muted } | Reset { conversation }`. A DM `ConversationLevel` is a typed refusal.
+    `Reset` names the exception's conversation (channel name or DM nick, casefolded) rather than a
+    buffer, because a closed DM keeps its exception (N8) and has no buffer to name.
   - `EngineEvent::NotifyRulesChanged { network, view }` with the level, default, source, save
-    state (`Saved | Saving | Failed(reason) | Full | NewerFormat`) and exceptions (channels then DMs,
-    each with its level and mute). Each `BufferProjection` gains
+    state (`Saved | Saving | Failed { message_key } | Full | NewerFormat`) and exceptions (channels
+    then DMs, each with its level and mute). `Failed` carries an engine message key (offline, refused,
+    storage unavailable) and means the change was undone. A change of one's own past the budget is
+    refused on the request; `Full` is the state after a coalesced write no longer fits because
+    another device grew the key meanwhile. Each `BufferProjection` gains
     `notify: { effective: Level, set: Option<Level>, muted: bool }`.
   - Read model (`crates/engine/src/read_model.rs:365-475`): `muted: bool` becomes the conversation's
     rule. `mentions(c)` = unread mention stubs whose outcome isn't `Silent`; the app badge (N5) =
@@ -240,6 +245,21 @@ trusts server storage only with this token, which therefore also promises privac
   construction, since Ergo only pushes what notifies; the page seeds them from the engine's
   notifying counts instead of DM unread plus mentions.
 - **UI** renders the engine's projections and sends `ChangeNotify`; it never evaluates rules.
+
+### Engine behaviour settled in step 6
+
+- **Device copy until the server keeps the rules.** The client ships before Ergo advertises the
+  token, so rules set meanwhile live on the device. When a connection with the token finds the
+  key absent and the device record holding rules, they replace the server's in the normal
+  coalesced write, and the device copy goes once the server stores them. A key the server
+  already keeps wins, and the device copy goes. A refused upload (budget, a server refusal, a
+  public key) keeps the device copy for the next connection; a rate-limited one keeps it until
+  the retry lands.
+- **Retries.** A `RATE_LIMITED` write, a failed first read of the key and the removal of a public
+  key retry after 15 s, doubling to 2 minutes, while the connection lasts.
+- **Known gaps.** Edits waiting to be written when the key turns out public are dropped: the
+  device takes over with what it holds. A PART that lands before the rules have loaded keeps
+  the channel's exception, since there are no rules yet to edit.
 
 ### Stacking
 
