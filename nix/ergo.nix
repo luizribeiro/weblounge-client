@@ -18,6 +18,7 @@ let
       "Have a good test run."
     ]
   );
+  # Stands for any IRC network, where nicks can differ from accounts and users quit, so always-on stays opt-in.
   config = pkgs.runCommand "weblounge-ergo.yaml" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
     ${pkgs.lib.getExe ergochat} defaultconfig > "$out"
     yq --inplace '
