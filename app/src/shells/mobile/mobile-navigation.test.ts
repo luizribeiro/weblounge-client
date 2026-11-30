@@ -68,6 +68,28 @@ describe("mobile stack navigation", () => {
     expect(swipeBackCompletes(-20, 402, 1)).toBe(false);
   });
 
+  it("pushes a conversation's Notifications page and drops it when a chat opens", () => {
+    const notify = {
+      kind: "notify",
+      target: { kind: "buffer", bufferId: 4 },
+    } as const;
+    const chat = pushChat(createMobileStack(), 4, true);
+    const page = finishTransition(pushScreen(chat, notify, false));
+
+    expect(page).toEqual({
+      active: notify,
+      back: [{ kind: "chats" }, { kind: "chat", bufferId: 4 }],
+    });
+    expect(popChat(page, true)).toEqual({
+      active: { kind: "chat", bufferId: 4 },
+      back: [{ kind: "chats" }],
+    });
+    expect(pushChat(page, 5, true)).toEqual({
+      active: { kind: "chat", bufferId: 5 },
+      back: [{ kind: "chats" }, { kind: "chat", bufferId: 4 }],
+    });
+  });
+
   it("stacks Settings pages over Chats and pops them one at a time", () => {
     const root = { kind: "settings", page: "root" } as const;
     const appearance = { kind: "settings", page: "appearance" } as const;

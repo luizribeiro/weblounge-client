@@ -1,10 +1,12 @@
 import type { MobileSettingsPage } from "../../features/settings/MobileSettings";
 import { panCommits } from "../../ui/horizontal-pan";
+import type { NotifyTarget } from "./notify-picker";
 
 export type MobileScreen =
   | { readonly kind: "chats" }
   | { readonly kind: "chat"; readonly bufferId: number }
-  | { readonly kind: "settings"; readonly page: MobileSettingsPage };
+  | { readonly kind: "settings"; readonly page: MobileSettingsPage }
+  | { readonly kind: "notify"; readonly target: NotifyTarget };
 
 export interface MobileTransition {
   readonly direction: "push" | "pop";
@@ -35,13 +37,18 @@ export function pushChat(
       ? [state.active]
       : preserveCurrent
         ? [...state.back, state.active]
-        : state.back.filter((screen) => screen.kind !== "settings");
+        : state.back.filter((screen) => !isPage(screen));
   if (reducedMotion) return { active: to, back };
   return {
     active: to,
     back,
     transition: { direction: "push", from: state.active, to, duration: 280 },
   };
+}
+
+/** Settings and Notifications pages are left behind when a chat opens over them. */
+function isPage(screen: MobileScreen): boolean {
+  return screen.kind === "settings" || screen.kind === "notify";
 }
 
 export function pushScreen(
