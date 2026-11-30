@@ -1,3 +1,4 @@
+import type { NotificationStream } from "../push/notification-stacking";
 import type { NotificationPresentation } from "../push/push-notification";
 
 export interface ChatNotificationMessage {
@@ -13,6 +14,7 @@ export interface ChatNotificationMessage {
 
 export function chatNotification(
   message: ChatNotificationMessage,
+  stream: NotificationStream,
 ): NotificationPresentation {
   const tag = conversationTag(message.networkLabel, message.buffer);
   return {
@@ -29,6 +31,7 @@ export function chatNotification(
         conversationTag: tag,
         messageId: message.msgid,
         messageTime: message.time,
+        stream,
       },
     },
   };

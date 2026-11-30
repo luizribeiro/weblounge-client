@@ -8,6 +8,7 @@ import {
 
 class RecordedNotification implements PageNotification {
   onclick: ((event: Event) => void) | null = null;
+  onclose: ((event: Event) => void) | null = null;
   closed = false;
 
   constructor(
@@ -60,21 +61,23 @@ describe("PageNotifier", () => {
   it("shows a direct message with the push path's title, body and tag", () => {
     const { notifier, shown } = harness();
 
-    expect(notifier.post(directMessage, 1)).toBe(true);
+    expect(notifier.post(directMessage, "alert", 1)).toBe(true);
 
     expect(shown).toHaveLength(1);
     expect(shown[0]?.title).toBe("mel");
     expect(shown[0]?.options).toEqual({
       body: "are you around?",
       tag: "weblounge/mel",
+      silent: false,
+      renotify: true,
     });
   });
 
   it("posts each msgid once, even when the engine repeats it", () => {
     const { notifier, shown } = harness();
 
-    notifier.post(channelMention, 1);
-    expect(notifier.post(channelMention, 1)).toBe(false);
+    notifier.post(channelMention, "alert", 1);
+    expect(notifier.post(channelMention, "alert", 1)).toBe(false);
 
     expect(shown).toHaveLength(1);
   });
@@ -82,7 +85,7 @@ describe("PageNotifier", () => {
   it("keeps one notification per conversation with the unread count", () => {
     const { notifier, shown } = harness();
 
-    notifier.post(channelMention, 1);
+    notifier.post(channelMention, "alert", 1);
     notifier.post(
       {
         ...channelMention,
@@ -90,9 +93,10 @@ describe("PageNotifier", () => {
         text: "luiz: ping",
         time: "2026-11-12T15:02:00.000Z",
       },
+      "alert",
       2,
     );
-    notifier.post(directMessage, 1);
+    notifier.post(directMessage, "alert", 1);
 
     expect(shown.map((notification) => notification.closed)).toEqual([
       true,
@@ -104,7 +108,7 @@ describe("PageNotifier", () => {
 
   it("opens the conversation and closes the notification on click", () => {
     const { notifier, shown, opened } = harness();
-    notifier.post(channelMention, 1);
+    notifier.post(channelMention, "alert", 1);
 
     shown[0]?.onclick?.(new Event("click"));
 
@@ -114,8 +118,8 @@ describe("PageNotifier", () => {
 
   it("closes only notifications covered by their conversation's read marker", () => {
     const { notifier, shown } = harness();
-    notifier.post(directMessage, 1);
-    notifier.post(channelMention, 1);
+    notifier.post(directMessage, "alert", 1);
+    notifier.post(channelMention, "alert", 1);
 
     notifier.closeRead(
       new Map([
@@ -132,8 +136,8 @@ describe("PageNotifier", () => {
 
   it("withdraws only the notification showing a deleted message", () => {
     const { notifier, shown } = harness();
-    notifier.post(directMessage, 1);
-    notifier.post(channelMention, 1);
+    notifier.post(directMessage, "alert", 1);
+    notifier.post(channelMention, "alert", 1);
 
     notifier.closeMessages(["msg-102", "msg-unknown"]);
 
@@ -151,6 +155,111 @@ describe("PageNotifier", () => {
       () => undefined,
     );
 
-    expect(notifier.post(directMessage, 1)).toBe(false);
+    expect(notifier.post(directMessage, "alert", 1)).toBe(false);
+  });
+});
+
+describe("PageNotifier stacking", () => {
+  const chatterAt = (
+    minute: number,
+    text: string,
+  ): ChatNotificationMessage => ({
+    ...channelMention,
+    text,
+    msgid: `chatter-${minute}-${text}`,
+    time: new Date(
+      Date.parse("2026-11-12T15:00:00.000Z") + minute * 60_000,
+    ).toISOString(),
+  });
+
+  it("replaces one chatter notification, alerting only on the first line", () => {
+    const { notifier, shown } = harness();
+
+    notifier.post(chatterAt(0, "lunch anyone?"), "chatter", 1);
+    notifier.post(chatterAt(1, "pizza?"), "chatter", 2);
+    notifier.post(chatterAt(4, "tacos it is"), "chatter", 3);
+
+    expect(
+      shown.map(({ closed, options }) => ({ closed, ...options })),
+    ).toEqual([
+      {
+        closed: true,
+        body: "lunch anyone?",
+        tag: "weblounge/#lounge chatter",
+        silent: false,
+        renotify: true,
+      },
+      {
+        closed: true,
+        body: "pizza?\n· 2 new messages",
+        tag: "weblounge/#lounge chatter",
+        silent: true,
+      },
+      {
+        closed: false,
+        body: "tacos it is\n· 3 new messages",
+        tag: "weblounge/#lounge chatter",
+        silent: true,
+      },
+    ]);
+  });
+
+  it("alerts a mention apart from the channel's chatter", () => {
+    const { notifier, shown } = harness();
+
+    notifier.post(chatterAt(0, "lunch anyone?"), "chatter", 1);
+    notifier.post(chatterAt(1, "luiz: you in?"), "alert", 2);
+    notifier.post(chatterAt(2, "pizza?"), "chatter", 3);
+
+    expect(
+      shown.map(({ closed, options }) => [options.tag, options.silent, closed]),
+    ).toEqual([
+      ["weblounge/#lounge chatter", false, true],
+      ["weblounge/#lounge", false, false],
+      ["weblounge/#lounge chatter", true, false],
+    ]);
+  });
+
+  it("alerts chatter again after a quiet spell", () => {
+    const { notifier, shown } = harness();
+
+    notifier.post(chatterAt(0, "morning"), "chatter", 1);
+    notifier.post(chatterAt(4, "coffee?"), "chatter", 2);
+    notifier.post(chatterAt(9, "standup in 5"), "chatter", 3);
+
+    expect(shown.map(({ options }) => options.silent)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it("alerts the next chatter line once the person dismissed the last", () => {
+    const { notifier, shown } = harness();
+
+    notifier.post(chatterAt(0, "morning"), "chatter", 1);
+    shown[0]?.onclose?.(new Event("close"));
+    notifier.post(chatterAt(1, "coffee?"), "chatter", 2);
+
+    expect(shown.map(({ options }) => options.silent)).toEqual([false, false]);
+  });
+
+  it("closes both of a conversation's notifications on read", () => {
+    const { notifier, shown } = harness();
+    notifier.post(chatterAt(0, "lunch anyone?"), "chatter", 1);
+    notifier.post(chatterAt(1, "luiz: you in?"), "alert", 2);
+
+    notifier.closeRead(
+      new Map([["weblounge/#lounge", Date.parse("2026-11-12T15:01:00.000Z")]]),
+    );
+    notifier.post(chatterAt(2, "pizza?"), "chatter", 1);
+
+    expect(
+      shown.map(({ closed, options }) => [options.silent, closed]),
+    ).toEqual([
+      [false, true],
+      [false, true],
+      [false, false],
+    ]);
   });
 });

@@ -11,6 +11,7 @@ import {
 import {
   installPageNotificationStub,
   type PostedPageNotification,
+  pageNotificationAlerts,
   postedPageNotifications,
 } from "./page-notification-stub";
 import { backToChatList, expectSettled } from "./settled";
@@ -58,13 +59,72 @@ test.describe("notification rules from commands against local Ergo", () => {
         {
           title: `${peer.nickname} in ${lounge}`,
           body: "lunch anyone?",
-          tag: expect.stringMatching(new RegExp(`/${lounge}$`, "u")),
+          tag: expect.stringMatching(new RegExp(`/${lounge} chatter$`, "u")),
           closed: false,
         },
       ]);
     await expect.poll(() => currentAppBadge(page)).toBe(1);
     await expectTab(page, "unread", "weblounge");
     await capture(page, "desktop-every");
+    await nativeFeelAudit(page);
+  });
+
+  test("stacks a channel's chatter into one quiet notification, while a mention alerts apart", async ({
+    page,
+    irc,
+  }) => {
+    const lounge = irc.channelNamed("stack");
+    const peer = await irc.peer("stack", [irc.channel, lounge]);
+    await openChannels(page, irc, [lounge]);
+    await commandIn(page, lounge, "/notify every");
+    await openConversation(page, irc.channel);
+    const chatterTag = expect.stringMatching(
+      new RegExp(`/${escapeRegex(lounge)} chatter$`, "u"),
+    );
+    const mentionTag = expect.stringMatching(
+      new RegExp(`/${escapeRegex(lounge)}$`, "u"),
+    );
+
+    for (const line of ["lunch anyone?", "pizza?", "tacos it is"]) {
+      await peer.privmsgConfirmed(lounge, line);
+    }
+
+    await expect
+      .poll(() => notificationsFrom(page, peer))
+      .toEqual([
+        stackedChatter(peer, lounge, "lunch anyone?", true),
+        stackedChatter(peer, lounge, "pizza?\n· 2 new messages", true),
+        stackedChatter(peer, lounge, "tacos it is\n· 3 new messages", false),
+      ]);
+    expect(await pageNotificationAlerts(page)).toEqual([
+      { tag: chatterTag, silent: false, renotify: true },
+      { tag: chatterTag, silent: true, renotify: false },
+      { tag: chatterTag, silent: true, renotify: false },
+    ]);
+
+    await peer.privmsgConfirmed(lounge, `${irc.account}: you in?`);
+    await expect.poll(() => notificationsFrom(page, peer)).toHaveLength(4);
+    expect((await notificationsFrom(page, peer)).slice(2)).toEqual([
+      stackedChatter(peer, lounge, "tacos it is\n· 3 new messages", false),
+      {
+        title: `${peer.nickname} in ${lounge}`,
+        body: `${irc.account}: you in?\n· 4 new messages`,
+        tag: mentionTag,
+        closed: false,
+      },
+    ]);
+    expect((await pageNotificationAlerts(page))[3]).toEqual({
+      tag: mentionTag,
+      silent: false,
+      renotify: true,
+    });
+
+    await openConversation(page, lounge);
+    await expect
+      .poll(async () =>
+        (await notificationsFrom(page, peer)).map(({ closed }) => closed),
+      )
+      .toEqual([true, true, true, true]);
     await nativeFeelAudit(page);
   });
 
@@ -261,6 +321,22 @@ function notificationsFrom(
       notification.title.startsWith(peer.nickname),
     ),
   );
+}
+
+function stackedChatter(
+  peer: IrcClient,
+  channel: string,
+  body: string,
+  closed: boolean,
+): PostedPageNotification {
+  return {
+    title: `${peer.nickname} in ${channel}`,
+    body,
+    tag: expect.stringMatching(
+      new RegExp(`/${escapeRegex(channel)} chatter$`, "u"),
+    ),
+    closed,
+  };
 }
 
 async function expectTab(

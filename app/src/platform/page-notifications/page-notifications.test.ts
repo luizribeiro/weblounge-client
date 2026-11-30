@@ -84,7 +84,7 @@ function harness(
             permission: () => "granted",
             create: (title, options): PageNotification => {
               shown.push({ title, options });
-              return { onclick: null, close: () => undefined };
+              return { onclick: null, onclose: null, close: () => undefined };
             },
           },
   });
@@ -100,12 +100,17 @@ describe("PageNotifications", () => {
     expect(shown).toEqual([
       {
         title: "mel",
-        options: { body: "are you around?", tag: "weblounge/mel" },
+        options: {
+          body: "are you around?",
+          tag: "weblounge/mel",
+          silent: false,
+          renotify: true,
+        },
       },
     ]);
   });
 
-  it("posts channel chatter that notifies, counting what notifies", () => {
+  it("posts channel chatter in its own stack, counting what notifies", () => {
     const { notifications, shown } = harness();
 
     notifications.handle({
@@ -127,7 +132,9 @@ describe("PageNotifications", () => {
         title: "mel in #lounge",
         options: {
           body: "lunch anyone?\n· 3 new messages",
-          tag: "weblounge/#lounge",
+          tag: "weblounge/#lounge chatter",
+          silent: false,
+          renotify: true,
         },
       },
     ]);

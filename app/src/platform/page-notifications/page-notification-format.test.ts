@@ -14,7 +14,7 @@ const mention = {
 
 describe("chatNotification", () => {
   it("names the channel and routes to it", () => {
-    expect(chatNotification(mention)).toEqual({
+    expect(chatNotification(mention, "alert")).toEqual({
       title: "mel in #Lounge",
       options: {
         body: "luiz: the deploy is green",
@@ -24,19 +24,23 @@ describe("chatNotification", () => {
           conversationTag: "weblounge/#lounge",
           messageId: "msg-41",
           messageTime: "2026-11-12T15:04:05.000Z",
+          stream: "alert",
         },
       },
     });
   });
 
   it("titles a direct message with the sender and routes to the DM", () => {
-    const presentation = chatNotification({
-      ...mention,
-      buffer: "Mel",
-      direct: true,
-      sender: "Mel",
-      text: "are you around?",
-    });
+    const presentation = chatNotification(
+      {
+        ...mention,
+        buffer: "Mel",
+        direct: true,
+        sender: "Mel",
+        text: "are you around?",
+      },
+      "alert",
+    );
 
     expect(presentation.title).toBe("Mel");
     expect(presentation.options.tag).toBe("weblounge/mel");
@@ -46,11 +50,10 @@ describe("chatNotification", () => {
   });
 
   it("renders an action as prose", () => {
-    const presentation = chatNotification({
-      ...mention,
-      action: true,
-      text: "waves at luiz",
-    });
+    const presentation = chatNotification(
+      { ...mention, action: true, text: "waves at luiz" },
+      "chatter",
+    );
 
     expect(presentation.options.body).toBe("* mel waves at luiz");
   });

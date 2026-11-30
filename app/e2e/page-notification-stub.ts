@@ -7,6 +7,13 @@ export interface PostedPageNotification {
   readonly closed: boolean;
 }
 
+/** Whether each posted notification was asked to sound, in posting order. */
+export interface PageNotificationAlert {
+  readonly tag: string | undefined;
+  readonly silent: boolean;
+  readonly renotify: boolean;
+}
+
 interface StubOptions {
   readonly permission: NotificationPermission;
   readonly requestResult: NotificationPermission;
@@ -29,6 +36,8 @@ export async function installPageNotificationStub(
       title: string;
       body: string | undefined;
       tag: string | undefined;
+      silent: boolean;
+      renotify: boolean;
       closed: boolean;
       instance: { onclick: (() => void) | null };
     }[] = [];
@@ -39,13 +48,23 @@ export async function installPageNotificationStub(
     class StubNotification {
       declare onclick: (() => void) | null;
 
-      constructor(title: string, init?: { body?: string; tag?: string }) {
+      constructor(
+        title: string,
+        init?: {
+          body?: string;
+          tag?: string;
+          silent?: boolean;
+          renotify?: boolean;
+        },
+      ) {
         if (current !== "granted") throw new TypeError("permission denied");
         this.onclick = null;
         const record = {
           title,
           body: init?.body,
           tag: init?.tag,
+          silent: init?.silent ?? false,
+          renotify: init?.renotify ?? false,
           closed: false,
           instance: this,
         };
@@ -81,6 +100,8 @@ export async function installPageNotificationStub(
           tag,
           closed,
         })),
+      alerts: () =>
+        posted.map(({ tag, silent, renotify }) => ({ tag, silent, renotify })),
       click: (title: string) =>
         posted
           .findLast((notification) => notification.title === title)
@@ -95,6 +116,14 @@ export function postedPageNotifications(
 ): Promise<PostedPageNotification[]> {
   return page.evaluate(() =>
     Reflect.get(globalThis, "__pageNotifications").list(),
+  );
+}
+
+export function pageNotificationAlerts(
+  page: Page,
+): Promise<PageNotificationAlert[]> {
+  return page.evaluate(() =>
+    Reflect.get(globalThis, "__pageNotifications").alerts(),
   );
 }
 

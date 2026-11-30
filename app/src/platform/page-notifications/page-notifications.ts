@@ -3,6 +3,7 @@ import type {
   BufferProjection,
   MessageProjection,
 } from "../../engine/protocol";
+import { streamOf } from "../push/notification-stacking";
 import { supportsPageNotifications } from "./page-notification-capability";
 import type { ChatNotificationMessage } from "./page-notification-format";
 import {
@@ -12,7 +13,7 @@ import {
 import { type CreatePageNotification, PageNotifier } from "./page-notifier";
 import { PostingTabLock, type PostingTabLocks } from "./posting-tab-lock";
 
-/** A message that notifies by the engine's rules; chatter posts like a mention until stacking. */
+/** A message that notifies by the engine's rules; channel chatter stacks apart from alerts. */
 export interface NotifiableMessage {
   readonly buffer: BufferProjection;
   readonly message: MessageProjection;
@@ -61,11 +62,12 @@ export class PageNotifications {
     this.#postingTab = new PostingTabLock(postingTabLockName, platform.locks);
   }
 
-  handle({ buffer, message }: NotifiableMessage): void {
+  handle({ buffer, message, outcome }: NotifiableMessage): void {
     const networkLabel = this.#context.networkLabel(buffer.network_id);
     if (networkLabel === undefined || !this.#shouldPost(buffer)) return;
     this.#notifier?.post(
       chatNotificationMessage(networkLabel, buffer, message),
+      streamOf(outcome),
       buffer.notifying ?? 0,
     );
   }
