@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { ActionRegistry } from "../../actions/action-registry";
 import type { CommandSpec } from "../../engine/protocol";
@@ -310,6 +311,49 @@ it("offers a channel Mute and its level choices before Leave, and a DM only Mute
   );
   expect(handlers["notify.unmute"]).toHaveBeenCalledWith(
     expect.objectContaining({ targetBufferId: 3 }),
+  );
+  removeContextMenuHandler();
+});
+
+it("keeps an open row menu in step with its conversation", async () => {
+  const registry = new ActionRegistry(
+    { "notify.mute": vi.fn(), "notify.unmute": vi.fn() },
+    "other",
+  );
+  const notify = {
+    effective: "every",
+    set: null,
+    network: "every",
+    muted: false,
+  } as const;
+  const [buffers, setBuffers] = createSignal<readonly SidebarBuffer[]>([
+    { ...buffer(2, "channel", "#lounge", 0), notify },
+  ]);
+  const removeContextMenuHandler = installContextMenuHandler(document);
+  render(() => (
+    <Sidebar
+      buffers={buffers()}
+      commandContext={{ bufferCount: 1, connected: true, listActive: true }}
+      networks={[
+        { id: 7, label: "Local Ergo", nickname: "weblounge", state: "online" },
+      ]}
+      registerListController={() => {}}
+      registry={registry}
+      visibleBufferIds={new Set()}
+    />
+  ));
+
+  fireEvent.contextMenu(screen.getByRole("button", { name: "#lounge" }));
+  const menu = await screen.findByRole("menu", { name: "Actions for #lounge" });
+  setBuffers([
+    {
+      ...buffer(2, "channel", "#lounge", 0),
+      notify: { ...notify, muted: true },
+    },
+  ]);
+
+  expect(within(menu).getByRole("menuitem")).toHaveTextContent(
+    "Unmute #lounge",
   );
   removeContextMenuHandler();
 });

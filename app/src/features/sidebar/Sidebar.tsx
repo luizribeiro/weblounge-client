@@ -88,11 +88,9 @@ export function Sidebar(props: SidebarProps) {
   const platform = platformEnvironment();
   let brand: HTMLDivElement | undefined;
   const [rovingId, setRovingId] = createSignal<number>();
-  const [menu, setMenu] = createSignal<{
-    readonly context: ActionContext;
+  const [menuRequest, setMenu] = createSignal<{
     readonly request: ContextMenuRequest;
     readonly target: SidebarBuffer;
-    readonly title: string;
   }>();
   const [confirmation, setConfirmation] = createSignal<{
     readonly entry: ActionEntry;
@@ -162,10 +160,23 @@ export function Sidebar(props: SidebarProps) {
   const targetContext = (target: SidebarBuffer): ActionContext =>
     actionTargetContext(props.commandContext, target, props.networks);
   const openMenu = (target: SidebarBuffer, request: ContextMenuRequest) => {
-    const context = targetContext(target);
-    if (props.registry.channelMenu(context).length === 0) return;
-    setMenu({ context, request, target, title: target.title });
+    if (props.registry.channelMenu(targetContext(target)).length === 0) return;
+    setMenu({ request, target });
   };
+  /** The open menu follows its conversation, so a change made from it shows if it reopens at once. */
+  const menu = createMemo(() => {
+    const opened = menuRequest();
+    if (opened === undefined) return undefined;
+    const target =
+      props.buffers.find((buffer) => buffer.id === opened.target.id) ??
+      opened.target;
+    return {
+      context: targetContext(target),
+      request: opened.request,
+      target,
+      title: target.title,
+    };
+  });
   const runTargetEntry = (
     entry: ActionEntry,
     context: ActionContext,
