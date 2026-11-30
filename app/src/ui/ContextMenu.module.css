@@ -25,7 +25,6 @@
   font: inherit;
   gap: 8px;
   height: 28px;
-  justify-content: space-between;
   overflow: hidden;
   padding: 0 10px;
   text-align: start;
@@ -55,6 +54,44 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.detail {
+  color: var(--wl-color-muted);
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  margin-inline-start: auto;
+}
+
+.check {
+  color: var(--wl-color-accent);
+  display: flex;
+  flex: 0 0 14px;
+}
+
+.icon {
+  fill: none;
+  flex: 0 0 14px;
+  height: 14px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  width: 14px;
+}
+
+.check .icon {
+  stroke-width: 2.4;
+}
+
+.groupLabel {
+  color: var(--wl-color-muted);
+  font-family: var(--wl-font-section-family);
+  font-size: var(--wl-font-section-size);
+  font-weight: 600;
+  letter-spacing: var(--wl-font-section-tracking);
+  padding: 6px 10px 2px;
+  text-transform: var(--wl-font-section-transform);
 }
 
 .separator {

@@ -1,20 +1,37 @@
-import { createEffect, For, onCleanup, Show } from "solid-js";
+import {
+  type Component,
+  createEffect,
+  createUniqueId,
+  For,
+  onCleanup,
+  Show,
+} from "solid-js";
 import styles from "./ContextMenu.module.css";
 import type { ContextMenuRequest } from "./context-menu";
 import { returnFocus } from "./focus-return";
 import { followAnchor } from "./follow-anchor";
+import { CheckIcon } from "./icons/CheckIcon";
 import { onPointerDownOutside } from "./outside-pointer";
 
 export interface ContextMenuItem {
   readonly id: string;
   readonly label: string;
   readonly onSelect: () => void;
+  /** Makes the item one of its section's choices, shown checked when it is the current one. */
+  readonly checked?: boolean | undefined;
+  /** Shown after the label, quieter. */
+  readonly detail?: string | undefined;
+  readonly Icon?: MenuIcon | undefined;
 }
+
+type MenuIcon = Component<{ readonly class?: string | undefined }>;
 
 /** Items that belong together, separated from the menu's other sections by a rule. */
 export interface ContextMenuSection {
   readonly id: string;
   readonly items: readonly ContextMenuItem[];
+  /** Names the section as a group, shown above its items. */
+  readonly label?: string | undefined;
   readonly tone?: "danger" | undefined;
 }
 
@@ -114,11 +131,7 @@ export function ContextMenu(props: ContextMenuProps) {
                   <Show when={index() > 0}>
                     <hr class={styles.separator} />
                   </Show>
-                  <For each={section.items}>
-                    {(item) =>
-                      menuItem(item, section.tone === "danger", select)
-                    }
-                  </For>
+                  {menuSection(section, select)}
                 </>
               )}
             </For>
@@ -152,20 +165,66 @@ function placeOnInvoker(
   return followAnchor(request.invoker, place, lose);
 }
 
+function menuSection(
+  section: ContextMenuSection,
+  select: (item: ContextMenuItem) => void,
+) {
+  const items = () => (
+    <For each={section.items}>
+      {(item) => menuItem(item, section.tone === "danger", select)}
+    </For>
+  );
+  const label = section.label;
+  if (label === undefined) return items();
+  const labelId = createUniqueId();
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a menu's groups are role="group"; a fieldset is a form control group
+    <div aria-labelledby={labelId} role="group">
+      <div aria-hidden="true" class={styles.groupLabel} id={labelId}>
+        {label}
+      </div>
+      {items()}
+    </div>
+  );
+}
+
 function menuItem(
   item: ContextMenuItem,
   danger: boolean,
   select: (item: ContextMenuItem) => void,
 ) {
-  return (
-    <button
-      class={`${styles.item} ${danger ? styles.danger : ""}`}
-      onClick={() => select(item)}
-      role="menuitem"
-      tabIndex={-1}
-      type="button"
-    >
+  const shared = {
+    class: `${styles.item} ${danger ? styles.danger : ""}`,
+    onClick: () => select(item),
+    tabIndex: -1,
+    type: "button",
+  } as const;
+  const content = () => (
+    <>
+      <Show when={item.Icon} keyed>
+        {(Icon) => <Icon class={styles.icon} />}
+      </Show>
       <span class={styles.label}>{item.label}</span>
+      <Show when={item.detail}>
+        <span class={styles.detail}>{item.detail}</span>
+      </Show>
+    </>
+  );
+  const checked = item.checked;
+  if (checked === undefined)
+    return (
+      <button {...shared} role="menuitem">
+        {content()}
+      </button>
+    );
+  return (
+    <button {...shared} aria-checked={checked} role="menuitemradio">
+      <span class={styles.check}>
+        <Show when={checked}>
+          <CheckIcon class={styles.icon} />
+        </Show>
+      </span>
+      {content()}
     </button>
   );
 }
@@ -173,7 +232,11 @@ function menuItem(
 function menuItems(menu: HTMLDivElement | undefined): HTMLButtonElement[] {
   return menu === undefined
     ? []
-    : [...menu.querySelectorAll<HTMLButtonElement>("[role='menuitem']")];
+    : [
+        ...menu.querySelectorAll<HTMLButtonElement>(
+          "[role='menuitem'], [role='menuitemradio']",
+        ),
+      ];
 }
 
 export function contextMenuPosition(

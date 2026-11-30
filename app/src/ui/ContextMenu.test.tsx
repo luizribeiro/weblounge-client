@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { ContextMenu, contextMenuPosition } from "./ContextMenu";
@@ -86,6 +92,63 @@ describe("ContextMenu", () => {
       await screen.findByRole("menuitem", { name: "Delete" }),
     ).toBeVisible();
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+
+  it("names a group of choices and marks the current one checked", async () => {
+    const invoker = document.createElement("button");
+    document.body.append(invoker);
+    const choose = vi.fn();
+    render(() => (
+      <ContextMenu
+        label="Actions for #ops"
+        onDismiss={() => {}}
+        request={{ invoker, x: 0, y: 0 }}
+        sections={[
+          {
+            id: "actions",
+            items: [{ id: "mute", label: "Mute #ops", onSelect: vi.fn() }],
+          },
+          {
+            id: "level",
+            label: "Notify me about",
+            items: [
+              {
+                id: "default",
+                label: "Default",
+                detail: "Every message",
+                checked: false,
+                onSelect: vi.fn(),
+              },
+              {
+                id: "mentions",
+                label: "Mentions only",
+                checked: true,
+                onSelect: choose,
+              },
+            ],
+          },
+        ]}
+      />
+    ));
+
+    const group = await screen.findByRole("group", { name: "Notify me about" });
+    const choices = within(group).getAllByRole("menuitemradio");
+    expect(choices.map((choice) => choice.textContent)).toEqual([
+      "DefaultEvery message",
+      "Mentions only",
+    ]);
+    expect(choices[0]).toHaveAttribute("aria-checked", "false");
+    expect(choices[1]).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("menuitem", { name: "Mute #ops" })).toBeVisible();
+    expect(screen.getAllByRole("separator")).toHaveLength(1);
+
+    const mute = screen.getByRole("menuitem", { name: "Mute #ops" });
+    await waitFor(() => expect(mute).toHaveFocus());
+    fireEvent.keyDown(mute, { key: "ArrowDown" });
+    fireEvent.keyDown(choices[0] as HTMLElement, { key: "ArrowDown" });
+    expect(choices[1]).toHaveFocus();
+    fireEvent.keyDown(choices[1] as HTMLElement, { key: "Enter" });
+    expect(choose).toHaveBeenCalledOnce();
   });
 
   it("keeps a menu opened near the right edge inside the viewport", async () => {
