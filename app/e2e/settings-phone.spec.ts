@@ -6,6 +6,7 @@ import {
   installNativeFeelInstrumentation,
   nativeFeelAudit,
 } from "./native-feel-audit";
+import { trackNotifyEngine, waitForNotifyRules } from "./notify-rules";
 import {
   choice,
   expectAboutFacts,
@@ -21,8 +22,10 @@ async function openChats(
   colorScheme: "light" | "dark" = "light",
 ): Promise<void> {
   await installNativeFeelInstrumentation(page);
+  await trackNotifyEngine(page);
   await page.emulateMedia({ colorScheme });
   await page.goto(irc.url());
+  await waitForNotifyRules(page);
   await expect(page.getByRole("button", { name: irc.channel })).toBeVisible();
   await expect(page.locator("[data-initial-splash]")).toHaveCount(0);
   await expectSettled(page);

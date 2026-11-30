@@ -10,7 +10,7 @@ export async function trackDedicatedEngine(page: Page): Promise<void> {
     class TrackedWorker extends NativeWorker {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
-        Reflect.set(globalThis, "trackedEngineWorker", this);
+        Reflect.set(globalThis, "trackedEnginePort", this);
       }
     }
     Object.defineProperty(globalThis, "Worker", {
@@ -43,7 +43,7 @@ export async function dismissNotificationPrompt(page: Page): Promise<void> {
 
 // Uses the page's own engine port, so replies take the worker routing the app
 // relies on.
-function sendEngineRequest(
+export function sendEngineRequest(
   page: Page,
   request: Record<string, unknown>,
   replyType: string,
@@ -51,25 +51,26 @@ function sendEngineRequest(
   return page.evaluate(
     ({ request, replyType }) =>
       new Promise<Record<string, unknown>>((resolve, reject) => {
-        const worker = Reflect.get(globalThis, "trackedEngineWorker");
-        if (!(worker instanceof Worker)) {
-          reject(new Error("dedicated engine worker is unavailable"));
+        const port = Reflect.get(globalThis, "trackedEnginePort");
+        if (!(port instanceof Worker || port instanceof MessagePort)) {
+          reject(new Error("the page's engine port is not tracked"));
           return;
         }
         const id = crypto.randomUUID();
-        const onMessage = (event: MessageEvent<unknown>) => {
-          const message = event.data;
+        const onMessage = (event: Event) => {
+          if (!(event instanceof MessageEvent)) return;
+          const message: unknown = event.data;
           if (typeof message !== "object" || message === null) return;
           const reply: Record<string, unknown> = { ...message };
           if (reply.id !== id && reply.command_id !== id) return;
           if (reply.type === replyType) {
-            worker.removeEventListener("message", onMessage);
+            port.removeEventListener("message", onMessage);
             resolve(reply);
           } else if (
             reply.type === "command_result" ||
             reply.type === "command_rejected"
           ) {
-            worker.removeEventListener("message", onMessage);
+            port.removeEventListener("message", onMessage);
             reject(
               new Error(
                 `${request.type} ended without ${replyType}: ${reply.type}`,
@@ -77,8 +78,8 @@ function sendEngineRequest(
             );
           }
         };
-        worker.addEventListener("message", onMessage);
-        worker.postMessage({ type: "request", payload: { id, request } });
+        port.addEventListener("message", onMessage);
+        port.postMessage({ type: "request", payload: { id, request } });
       }),
     { request, replyType },
   );
