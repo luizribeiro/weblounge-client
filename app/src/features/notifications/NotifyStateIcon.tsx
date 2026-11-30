@@ -14,6 +14,10 @@ const icons = {
   nothing: BellOffIcon,
 } as const satisfies Record<NotifyState, IconComponent>;
 
+export function notifyStateIcon(state: NotifyState): IconComponent {
+  return icons[state];
+}
+
 export function NotifyStateIcon(props: {
   readonly state: NotifyState;
   readonly class?: string | undefined;
