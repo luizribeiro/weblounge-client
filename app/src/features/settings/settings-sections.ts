@@ -11,6 +11,7 @@ import { AppearanceSettings, densityLabel } from "./AppearanceSettings";
 import { inBrowserTab } from "./in-browser-tab";
 import { NotificationsIcon } from "./NotificationsIcon";
 import { NotificationsSettings } from "./NotificationsSettings";
+import { notifySummary, shownNotify } from "./notify-settings";
 import type {
   NotificationSwitch,
   PageSwitchStatus,
@@ -52,9 +53,14 @@ const pageSummaries: Readonly<Record<PageSwitchStatus, MessageKey>> = {
   blocked: "settings.notifications.summary.page_blocked",
 };
 
+interface SwitchSummary {
+  readonly on: boolean;
+  readonly key: MessageKey;
+}
+
 function switchSummary(
   notifications: NotificationSwitch | undefined,
-): MessageKey | undefined {
+): SwitchSummary | undefined {
   if (notifications === undefined) return undefined;
   switch (notifications.kind) {
     case "push":
@@ -67,16 +73,21 @@ function switchSummary(
 function summaryFor<S extends string>(
   status: S | undefined,
   summaries: Readonly<Record<S, MessageKey>>,
-): MessageKey | undefined {
-  return status === undefined ? undefined : summaries[status];
+): SwitchSummary | undefined {
+  return status === undefined
+    ? undefined
+    : { on: status === "on", key: summaries[status] };
 }
 
+/** A switch that stops this device's notifications outranks the level it would apply. */
 function notificationsSummary(
   settings: AppSettings,
-  { notifications }: SettingsHost,
+  { notifications, notify }: SettingsHost,
 ): string {
-  const summary = switchSummary(notifications);
-  if (summary !== undefined) return t(summary);
+  const level = notifySummary(notify?.networks ?? []);
+  const device = switchSummary(notifications);
+  if (level !== undefined && device?.on !== false) return level;
+  if (device !== undefined) return t(device.key);
   return settings.unread_tab_indicator
     ? t("settings.notifications.summary.tab_on")
     : t("settings.notifications.summary.tab_off");
@@ -102,8 +113,10 @@ const sections: Readonly<Record<SettingsSectionId, SettingsSectionDefinition>> =
       Icon: NotificationsIcon,
       Page: NotificationsSettings,
       summary: notificationsSummary,
-      shown: ({ notifications }) =>
-        notifications !== undefined || inBrowserTab(),
+      shown: ({ notifications, notify }) =>
+        notifications !== undefined ||
+        inBrowserTab() ||
+        shownNotify(notify) !== undefined,
     },
     account: {
       id: "account",

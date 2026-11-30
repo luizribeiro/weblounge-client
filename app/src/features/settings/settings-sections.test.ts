@@ -6,6 +6,8 @@ import {
   installPlatformEnvironment,
   type PlatformTarget,
 } from "../../platform/environment";
+import { networkNotify, notifyRules } from "./notify-rules-fixture";
+import type { NotifySettings } from "./notify-settings";
 import type {
   NotificationSwitch,
   PageSwitchStatus,
@@ -42,10 +44,18 @@ function page(status: PageSwitchStatus | undefined): NotificationSwitch {
   };
 }
 
+function notifyOn(level: "every" | "nothing" | null): NotifySettings {
+  return {
+    networks: [networkNotify({ rules: notifyRules({ level }) })],
+    onChange: () => {},
+  };
+}
+
 function shownIn(
   target: PlatformTarget,
   notifications: NotificationSwitch | undefined,
   standalone = false,
+  notify?: NotifySettings,
 ): string[] {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: standalone && query === "(display-mode: standalone)",
@@ -54,7 +64,7 @@ function shownIn(
     removeEventListener: () => {},
   }));
   installPlatformEnvironment(document.body, window, { target });
-  return shownSettingsSections({ notifications }).map(({ id }) => id);
+  return shownSettingsSections({ notifications, notify }).map(({ id }) => id);
 }
 
 describe("settings sections", () => {
@@ -174,4 +184,40 @@ describe("settings sections", () => {
       }),
     ).toBe("Unread in the tab");
   });
+
+  it("offers Notifications on every platform once a network's rules load", () => {
+    const all = ["appearance", "notifications", "about"];
+    expect(shownIn("tauri-mobile", undefined, false, notifyOn(null))).toEqual(
+      all,
+    );
+    expect(shownIn("web", undefined, true, notifyOn(null))).toEqual(all);
+    expect(
+      shownIn("tauri-desktop", undefined, false, {
+        networks: [],
+        onChange: () => {},
+      }),
+    ).toEqual(["appearance", "about"]);
+  });
+
+  it.each([
+    [undefined, null, "Every message"],
+    [undefined, "nothing", "Nothing"],
+    [push("on"), "every", "Every message"],
+    [page("on"), "nothing", "Nothing"],
+    [push("off"), "every", "Push off"],
+    [push("blocked"), "every", "Push blocked"],
+    [push("failed"), "every", "Couldn't turn on"],
+    [page("off"), "every", "Notifications off"],
+    [push(undefined), "nothing", "Nothing"],
+  ] as const)(
+    "summarises %o with %s as %s",
+    (notifications, level, summary) => {
+      shownIn("tauri-mobile", undefined);
+      expect(
+        shownSettingsSection("notifications", {
+          notify: notifyOn(level),
+        })?.summary(settings, { notifications, notify: notifyOn(level) }),
+      ).toBe(summary);
+    },
+  );
 });

@@ -30,6 +30,15 @@ export interface NotifySettings {
   readonly onChange: (networkId: NetworkId, change: NotifyChange) => void;
 }
 
+/** The rules to show, once at least one network's have loaded. */
+export function shownNotify(
+  notify: NotifySettings | undefined,
+): NotifySettings | undefined {
+  return notify !== undefined && notify.networks.length > 0
+    ? notify
+    : undefined;
+}
+
 export interface NotifyExceptionRow {
   readonly networkId: NetworkId;
   /** The network's name, only when exceptions from several networks share the list. */

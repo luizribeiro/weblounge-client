@@ -8,6 +8,11 @@ import {
   type PlatformTarget,
 } from "../../platform/environment";
 import { NotificationsSettings } from "./NotificationsSettings";
+import {
+  mutedRandom,
+  networkNotify,
+  notifyRules,
+} from "./notify-rules-fixture";
 import type {
   NotificationSwitch,
   PageSwitchStatus,
@@ -256,5 +261,51 @@ describe("NotificationsSettings", () => {
     ));
 
     expect(pushToggle()).toBeDisabled();
+  });
+
+  it("puts the level and Exceptions above This device", () => {
+    installTarget("tauri-mobile");
+    const onChange = vi.fn();
+    render(() => (
+      <NotificationsSettings
+        notifications={pushSwitch("on")}
+        notify={{
+          networks: [
+            networkNotify({
+              rules: notifyRules({ exceptions: [mutedRandom] }),
+            }),
+          ],
+          onChange,
+        }}
+        onChange={vi.fn()}
+        settings={loaded}
+      />
+    ));
+
+    expect(
+      screen
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.firstChild?.textContent),
+    ).toEqual(["Notify me about", "Exceptions", "This device"]);
+    fireEvent.click(screen.getByRole("button", { name: "Reset #random" }));
+    expect(onChange).toHaveBeenCalledWith(1, {
+      kind: "reset",
+      conversation: { kind: "channel", name: "#random" },
+    });
+  });
+
+  it("leaves the level out until a network's rules load", () => {
+    render(() => (
+      <NotificationsSettings
+        notify={{ networks: [], onChange: vi.fn() }}
+        onChange={vi.fn()}
+        settings={loaded}
+      />
+    ));
+
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: /Notify me about/u }),
+    ).toBeNull();
   });
 });
