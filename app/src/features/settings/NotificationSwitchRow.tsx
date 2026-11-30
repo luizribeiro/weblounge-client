@@ -6,7 +6,8 @@ import {
   pushNote,
   pushSwitchChecked,
 } from "./push-settings";
-import { type SettingNote, SettingRow } from "./SettingRow";
+import { SettingRow } from "./SettingRow";
+import type { SettingNote } from "./SettingStatus";
 import { SettingSwitch } from "./SettingSwitch";
 import styles from "./SettingsHeading.module.css";
 

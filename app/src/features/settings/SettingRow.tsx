@@ -1,18 +1,10 @@
-import { createUniqueId, type JSX, Show } from "solid-js";
+import { createUniqueId, type JSX } from "solid-js";
 import styles from "./SettingRow.module.css";
+import { type SettingNote, SettingStatus } from "./SettingStatus";
 
 export interface SettingControlIds {
   readonly labelledBy: string;
   readonly describedBy: string;
-}
-
-/** A full-width status row under the control's row, such as why the control can't be used. */
-export interface SettingNote {
-  readonly text: string;
-  readonly tone: "neutral" | "error";
-  readonly action?:
-    | { readonly label: string; readonly run: () => void }
-    | undefined;
 }
 
 interface SettingRowProps {
@@ -52,28 +44,7 @@ export function SettingRow(props: SettingRowProps) {
         </div>
         {props.children(ids)}
       </div>
-      <div role="status">
-        <Show when={props.note} keyed>
-          {(note) => (
-            <div class={styles.status} data-setting-status="true">
-              <span class={styles.statusText} data-tone={note.tone} id={noteId}>
-                {note.text}
-              </span>
-              <Show when={note.action} keyed>
-                {(action) => (
-                  <button
-                    class={styles.noteAction}
-                    onClick={() => action.run()}
-                    type="button"
-                  >
-                    {action.label}
-                  </button>
-                )}
-              </Show>
-            </div>
-          )}
-        </Show>
-      </div>
+      <SettingStatus id={noteId} note={props.note} />
     </>
   );
 }

@@ -7,7 +7,7 @@ import type { NotifyRules } from "../../engine/generated/NotifyRules";
 import type { NotifySaveState } from "../../engine/generated/NotifySaveState";
 import type { NotifySource } from "../../engine/generated/NotifySource";
 import { type MessageKey, t } from "../../strings";
-import type { SettingNote } from "./SettingRow";
+import type { SettingNote } from "./SettingStatus";
 
 /** The part of Settings a change came from, so a refusal shows beside it. */
 export type NotifyControl = "level" | "exceptions";
