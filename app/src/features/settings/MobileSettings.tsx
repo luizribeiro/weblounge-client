@@ -3,6 +3,7 @@ import type { AppSettings } from "../../engine/generated/AppSettings";
 import type { SettingChange } from "../../engine/generated/SettingChange";
 import { t } from "../../strings";
 import styles from "./MobileSettings.module.css";
+import type { NotifySettings } from "./notify-settings";
 import type { NotificationSwitch } from "./push-settings";
 import { SettingsRootRow } from "./SettingsRootRow";
 import type { AccountControls } from "./settings-page-props";
@@ -19,6 +20,7 @@ interface MobileSettingsProps {
   readonly settings: AppSettings | undefined;
   readonly onChange: (change: SettingChange) => void;
   readonly notifications?: NotificationSwitch | undefined;
+  readonly notify?: NotifySettings | undefined;
   readonly account?: AccountControls | undefined;
   readonly onBack: () => void;
   readonly onOpenPage: (page: MobileSettingsPage) => void;
@@ -73,6 +75,7 @@ export function MobileSettings(props: MobileSettingsProps) {
               account={props.account}
               onChange={props.onChange}
               notifications={props.notifications}
+              notify={props.notify}
               settings={props.settings}
             />
           )}

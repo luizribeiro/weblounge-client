@@ -11,6 +11,7 @@ import type { SettingChange } from "../../engine/generated/SettingChange";
 import { t } from "../../strings";
 import { trapTab } from "../../ui/focus-trap";
 import { CloseIcon } from "../../ui/icons/CloseIcon";
+import type { NotifySettings } from "./notify-settings";
 import type { NotificationSwitch } from "./push-settings";
 import styles from "./SettingsModal.module.css";
 import { SettingsSectionNav } from "./SettingsSectionNav";
@@ -24,6 +25,7 @@ interface SettingsModalProps {
   readonly settings: AppSettings | undefined;
   readonly onChange: (change: SettingChange) => void;
   readonly notifications?: NotificationSwitch | undefined;
+  readonly notify?: NotifySettings | undefined;
   readonly account?: AccountControls | undefined;
   readonly onClose: () => void;
   readonly rail?: boolean | undefined;
@@ -112,6 +114,7 @@ export function SettingsModal(props: SettingsModalProps) {
                   onChange={props.onChange}
                   account={props.account}
                   notifications={props.notifications}
+                  notify={props.notify}
                   settings={props.settings}
                 />
               </section>

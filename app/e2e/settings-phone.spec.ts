@@ -52,7 +52,7 @@ test.describe("Settings in the installed phone app", () => {
     await settingsScreenshot(settingsPage(page), "phone-root-light");
     await expect(
       page.getByRole("button", { name: /^Notifications/u }),
-    ).toHaveCount(0);
+    ).toContainText("Mentions & DMs");
     await openAppearance(page);
     await expect(page.getByRole("radio", { name: "System" })).toBeChecked();
     await nativeFeelAudit(page);
@@ -157,7 +157,7 @@ test.describe("Settings in a phone browser tab", () => {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await openSettings(page);
       const row = page.getByRole("button", { name: /^Notifications/u });
-      await expect(row).toContainText("Unread in the tab");
+      await expect(row).toContainText("Mentions & DMs");
       await settingsScreenshot(settingsPage(page), `phone-root-tab-${theme}`);
 
       await row.tap();
@@ -178,7 +178,7 @@ test.describe("Settings in a phone browser tab", () => {
       );
 
       await page.getByRole("button", { name: "Back to Settings" }).tap();
-      await expect(row).toContainText("Unread hidden from the tab");
+      await expect(row).toContainText("Mentions & DMs");
       await expectSettled(page);
 
       await page.reload();

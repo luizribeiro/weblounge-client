@@ -55,6 +55,7 @@ import {
   pageNotificationsSwitchedOn,
   shouldShowNotificationPrompt,
 } from "./features/notifications/notification-prompt-visibility";
+import { createEngineNotifyRules } from "./features/settings/engine-notify-rules";
 import { createEngineSettings } from "./features/settings/engine-settings";
 import {
   type NotificationSwitch,
@@ -276,6 +277,11 @@ export function App(props: AppProps) {
     client: () => client,
     started: engineStarted,
     onAppearance: (appearance) => props.onAppearanceChange?.(appearance),
+  });
+  const notifySettings = createEngineNotifyRules({
+    client: () => client,
+    started: engineStarted,
+    networks,
   });
   const pushWanted = () =>
     engineSettings.current()?.app.push_on_this_device === true;
@@ -1791,6 +1797,7 @@ export function App(props: AppProps) {
           }}
           onTurnOnNotifications={turnOnNotifications}
           notificationSwitch={notificationSwitch()}
+          notifySettings={notifySettings()}
           account={account}
           settings={engineSettings.current()}
           onChangeSetting={engineSettings.change}

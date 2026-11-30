@@ -3,14 +3,17 @@ import { describe, expect, it, vi } from "vitest";
 import { switchesOn } from "../../engine/app-settings-fixture";
 import { installPlatformEnvironment } from "../../platform/environment";
 import { MobileSettings, type MobileSettingsPage } from "./MobileSettings";
+import { networkNotify } from "./notify-rules-fixture";
+import type { NotifySettings } from "./notify-settings";
 
-function setup(page: MobileSettingsPage) {
+function setup(page: MobileSettingsPage, notify?: NotifySettings) {
   const onBack = vi.fn();
   const onOpenPage = vi.fn();
   render(() => (
     <MobileSettings
       onBack={onBack}
       onChange={() => {}}
+      notify={notify}
       onOpenPage={onOpenPage}
       page={page}
       settings={{
@@ -113,5 +116,21 @@ describe("MobileSettings", () => {
     ).toHaveAttribute("data-settings-layout", "phone");
     fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
     expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("reads the level on the root row", () => {
+    setup("root", { networks: [networkNotify()], onChange: vi.fn() });
+
+    expect(
+      screen.getByRole("button", { name: /^Notifications\s*Every message$/ }),
+    ).toBeVisible();
+  });
+
+  it("shows the level control on the Notifications page", () => {
+    setup("notifications", { networks: [networkNotify()], onChange: vi.fn() });
+
+    expect(
+      screen.getByRole("radiogroup", { name: "Notify me about" }),
+    ).toBeVisible();
   });
 });

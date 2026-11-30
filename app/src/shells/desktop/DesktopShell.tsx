@@ -36,6 +36,7 @@ import type { ToggleBufferReaction } from "../../features/conversation/reaction-
 import type { RedactBufferMessage } from "../../features/conversation/redact-target";
 import type { MemberWindow } from "../../features/members/MemberPanel";
 import type { NotificationPromptControls } from "../../features/notifications/NotificationPrompt";
+import type { NotifySettings } from "../../features/settings/notify-settings";
 import type { NotificationSwitch } from "../../features/settings/push-settings";
 import { SettingsModal } from "../../features/settings/SettingsModal";
 import type { AccountControls } from "../../features/settings/settings-page-props";
@@ -160,6 +161,7 @@ export interface DesktopShellProps extends NotificationPromptControls {
   readonly settings?: Settings | undefined;
   readonly onChangeSetting?: ((change: SettingChange) => void) | undefined;
   readonly notificationSwitch?: NotificationSwitch | undefined;
+  readonly notifySettings?: NotifySettings | undefined;
   readonly account?: AccountControls | undefined;
 }
 
@@ -587,6 +589,7 @@ export function DesktopShell(props: DesktopShellProps) {
           onChange={(change) => props.onChangeSetting?.(change)}
           onClose={closeSettings}
           notifications={props.notificationSwitch}
+          notify={props.notifySettings}
           rail={platform.environment().desktopPanels === "overlay"}
           settings={props.settings?.app}
         />

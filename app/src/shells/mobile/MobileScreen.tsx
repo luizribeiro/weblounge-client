@@ -21,6 +21,7 @@ import {
   MobileSettings,
   type MobileSettingsPage,
 } from "../../features/settings/MobileSettings";
+import type { NotifySettings } from "../../features/settings/notify-settings";
 import type { NotificationSwitch } from "../../features/settings/push-settings";
 import type { AccountControls } from "../../features/settings/settings-page-props";
 import type { NetworkUploads } from "../../features/uploads/types";
@@ -84,6 +85,7 @@ export interface MobileShellData extends NotificationPromptControls {
   readonly settings?: Settings | undefined;
   readonly onChangeSetting?: ((change: SettingChange) => void) | undefined;
   readonly notificationSwitch?: NotificationSwitch | undefined;
+  readonly notifySettings?: NotifySettings | undefined;
   readonly account?: AccountControls | undefined;
 }
 
@@ -202,6 +204,7 @@ export function MobileScreen(props: MobileScreenProps) {
           onOpenPage={(page) => props.onOpenSettings?.(page)}
           page={props.screen.page}
           notifications={props.notificationSwitch}
+          notify={props.notifySettings}
           settings={props.settings?.app}
         />
       ) : buffer() !== undefined ? (
