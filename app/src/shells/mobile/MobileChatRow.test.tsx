@@ -13,7 +13,7 @@ import type {
 import { MessageList } from "../../features/conversation/MessageList";
 import { observeTouchMoveLock } from "../../platform/touch-move-lock";
 import { MobileChatRow } from "./MobileChatRow";
-import { mobileRowActionWidth } from "./mobile-row-swipe";
+import { mobileRowRevealWidth } from "./mobile-row-swipe";
 
 afterEach(() => vi.useRealTimers());
 
@@ -420,7 +420,7 @@ it.each([
     expect(close).not.toHaveBeenCalled();
     expect(wrapper).toHaveAttribute("data-swipe-state", "revealed");
     expect(wrapper.style.getPropertyValue("--wl-mobile-row-offset")).toBe(
-      `${mobileRowActionWidth}px`,
+      `${mobileRowRevealWidth(2)}px`,
     );
     fireEvent.click(screen.getByRole("button", { name: action }));
     expect(close).toHaveBeenCalledOnce();

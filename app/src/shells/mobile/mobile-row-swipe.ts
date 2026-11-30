@@ -1,5 +1,12 @@
-export const mobileRowActionWidth = 148;
+export const mobileRowActionWidth = 74;
 export const mobileRowAxisThreshold = 10;
+/** A slow drag this far opens the row, however many actions it reveals. */
+export const mobileRowRevealDistance = 60;
+
+/** How far a row slides open: the width of the actions it reveals. */
+export function mobileRowRevealWidth(actionCount: number): number {
+  return actionCount * mobileRowActionWidth;
+}
 
 export type MobileRowSwipeState =
   | { readonly phase: "idle"; readonly revealed: boolean }
@@ -9,6 +16,7 @@ export type MobileRowSwipeState =
       readonly startY: number;
       readonly startOffset: number;
       readonly offset: number;
+      readonly width: number;
     }
   | { readonly phase: "cancelled"; readonly revealed: boolean };
 
@@ -18,14 +26,16 @@ export function beginMobileRowSwipe(
   x: number,
   y: number,
   revealed: boolean,
+  width: number,
 ): MobileRowSwipeState {
-  const startOffset = revealed ? mobileRowActionWidth : 0;
+  const startOffset = revealed ? width : 0;
   return {
     phase: "tracking",
     startX: x,
     startY: y,
     startOffset,
     offset: startOffset,
+    width,
   };
 }
 
@@ -52,7 +62,7 @@ export function moveMobileRowSwipe(
   return {
     ...state,
     phase: "dragging",
-    offset: clamp(state.startOffset - deltaX, 0, mobileRowActionWidth),
+    offset: clamp(state.startOffset - deltaX, 0, state.width),
   };
 }
 
@@ -62,7 +72,7 @@ export function releaseMobileRowSwipe(
 ): MobileRowSwipeRelease {
   if (state.phase === "idle" || state.phase === "cancelled") return "reset";
   if (state.phase === "tracking") return "tap";
-  if (releaseVelocityX <= -0.25 || state.offset >= mobileRowActionWidth * 0.4)
+  if (releaseVelocityX <= -0.25 || state.offset >= mobileRowRevealDistance)
     return "reveal";
   return "reset";
 }

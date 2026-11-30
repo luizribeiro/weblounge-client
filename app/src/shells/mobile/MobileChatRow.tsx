@@ -27,7 +27,7 @@ import {
   beginMobileRowSwipe,
   cancelledMobileRowSwipe,
   type MobileRowSwipeState,
-  mobileRowActionWidth,
+  mobileRowRevealWidth,
   moveMobileRowSwipe,
   releaseMobileRowSwipe,
 } from "./mobile-row-swipe";
@@ -62,6 +62,7 @@ export function MobileChatRow(props: MobileChatRowProps) {
   const [offset, setOffset] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
   const [revealed, setRevealed] = createSignal(false);
+  const revealWidth = () => mobileRowRevealWidth(2);
   const clearLongPress = () => {
     if (longPressTimer !== undefined) window.clearTimeout(longPressTimer);
     longPressTimer = undefined;
@@ -75,7 +76,7 @@ export function MobileChatRow(props: MobileChatRowProps) {
   const settle = (endpoint: "reveal" | "reset") => {
     setDragging(false);
     setRevealed(endpoint === "reveal");
-    setOffset(endpoint === "reveal" ? mobileRowActionWidth : 0);
+    setOffset(endpoint === "reveal" ? revealWidth() : 0);
     swipe = { phase: "idle", revealed: endpoint === "reveal" };
     if (endpoint === "reveal") props.onReveal?.();
     else props.onReset?.();
@@ -96,7 +97,7 @@ export function MobileChatRow(props: MobileChatRowProps) {
     if (dragging()) return;
     const next = props.revealed === true;
     setRevealed(next);
-    setOffset(next ? mobileRowActionWidth : 0);
+    setOffset(next ? revealWidth() : 0);
   });
   const onVisibility = () => {
     if (document.visibilityState === "hidden") cancelGesture();
@@ -129,7 +130,12 @@ export function MobileChatRow(props: MobileChatRowProps) {
         props.onPressStart?.(event);
         pointerId = event.pointerId;
         samples = [{ time: event.timeStamp, x: event.clientX }];
-        swipe = beginMobileRowSwipe(event.clientX, event.clientY, revealed());
+        swipe = beginMobileRowSwipe(
+          event.clientX,
+          event.clientY,
+          revealed(),
+          revealWidth(),
+        );
         clearLongPress();
         if (!revealed()) {
           // wait-ok: this is the product's fixed long-press recognition window.
