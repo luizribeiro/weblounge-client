@@ -1,0 +1,12 @@
+.heading {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.aside {
+  font: 400 12px var(--wl-font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}

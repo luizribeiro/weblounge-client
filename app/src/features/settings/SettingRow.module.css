@@ -8,6 +8,12 @@
   user-select: none;
 }
 
+.row[data-control="stack"] {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .text {
   display: flex;
   flex: 1 1 280px;
