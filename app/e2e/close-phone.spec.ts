@@ -1,7 +1,14 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { screenshotWithInter } from "./inter-font";
+import {
+  expectOffset,
+  expectRevealed,
+  pointer,
+  rowFor,
+  tapAction,
+  wrapperFor,
+} from "./chat-row-gestures";
 import type { IrcClient } from "./irc-client";
 import { expect, type IrcTestAccount, test } from "./irc-fixture";
 import {
@@ -10,6 +17,7 @@ import {
   resetNativeFeelLayoutShift,
 } from "./native-feel-audit";
 import { backToChatList, backToChats, expectSettled } from "./settled";
+import { screenshotInThemes } from "./theme-screenshots";
 
 const screenshots = path.join(
   process.cwd(),
@@ -485,53 +493,6 @@ async function expectOpenedAfterFullSwipe(
   await expect(wrapper.getByRole("button", { name: action })).toBeVisible();
 }
 
-async function tapAction(
-  page: Page,
-  wrapper: Locator,
-  name: "Close" | "Leave",
-): Promise<void> {
-  const box = await wrapper.getByRole("button", { name }).boundingBox();
-  if (box === null) throw new Error(`${name} action has no box`);
-  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-}
-
-function rowFor(page: Page, title: string): Locator {
-  return page.getByRole("button", {
-    name: new RegExp(`^${escapeRegExp(title)}(?:,|$)`, "u"),
-  });
-}
-
-function wrapperFor(row: Locator): Locator {
-  return row.locator("..");
-}
-
-async function pointer(
-  wrapper: Locator,
-  type: "pointerdown" | "pointermove" | "pointerup",
-  leftDistance: number,
-  timeStamp: number,
-  verticalDistance = 0,
-): Promise<void> {
-  await wrapper.evaluate(
-    (element, init) => {
-      const rect = element.getBoundingClientRect();
-      const event = new PointerEvent(init.type, {
-        bubbles: true,
-        button: 0,
-        cancelable: true,
-        clientX: rect.right - 12 - init.leftDistance,
-        clientY: rect.top + rect.height / 2 + init.verticalDistance,
-        isPrimary: true,
-        pointerId: 31,
-        pointerType: "touch",
-      });
-      Object.defineProperty(event, "timeStamp", { value: init.timeStamp });
-      element.dispatchEvent(event);
-    },
-    { leftDistance, timeStamp, type, verticalDistance },
-  );
-}
-
 async function boxesOf(row: Locator): Promise<readonly string[]> {
   return row.evaluate((element) =>
     [element, ...element.querySelectorAll("*")].map((child) => {
@@ -539,26 +500,6 @@ async function boxesOf(row: Locator): Promise<readonly string[]> {
       return [x, y, width, height].map((value) => value.toFixed(1)).join(" ");
     }),
   );
-}
-
-async function expectOffset(wrapper: Locator, expected: number): Promise<void> {
-  await expect
-    .poll(() =>
-      wrapper
-        .locator("[data-buffer-id]")
-        .evaluate(
-          (element) => new DOMMatrix(getComputedStyle(element).transform).m41,
-        ),
-    )
-    .toBe(expected);
-}
-
-/** Open means slid by exactly the width of the actions the row reveals. */
-async function expectRevealed(wrapper: Locator): Promise<void> {
-  const actions = await wrapper
-    .locator("[data-mobile-row-actions]")
-    .evaluate((element) => element.getBoundingClientRect().width);
-  await expectOffset(wrapper, -actions);
 }
 
 async function openChannel(
@@ -595,20 +536,6 @@ async function captureThemes(
   name: string,
   browserName: string,
 ): Promise<void> {
-  if (browserName !== "webkit") return;
-  for (const theme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-theme",
-      theme === "light" ? "lounge" : "lounge-night",
-    );
-    await screenshotWithInter(target, {
-      path: path.join(screenshots, `${name}-${theme}.png`),
-    });
-  }
-  await page.emulateMedia({ colorScheme: "light" });
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  if (browserName === "webkit")
+    await screenshotInThemes(page, target, screenshots, name);
 }
