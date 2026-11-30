@@ -218,8 +218,8 @@ pkgs.testers.runNixOSTest {
                 multiclient = {
                   enabled = true;
                   allowed-by-default = true;
-                  always-on = "opt-out";
-                  auto-away = "opt-out";
+                  always-on = "mandatory";
+                  auto-away = "mandatory";
                 };
                 oauth2 = {
                   enabled = true;

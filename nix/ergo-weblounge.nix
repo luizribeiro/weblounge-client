@@ -25,8 +25,8 @@ let
           .accounts.registration.enabled = false |
           .accounts.require-sasl.enabled = true |
           .accounts.require-sasl.exempted = [] |
-          .accounts.multiclient.always-on = "opt-out" |
-          .accounts.multiclient.auto-away = "opt-out" |
+          .accounts.multiclient.always-on = "mandatory" |
+          .accounts.multiclient.auto-away = "mandatory" |
           .accounts.disabled-service-commands.nickserv = ["unregister", "passwd"] |
           .accounts.disabled-service-commands.hostserv = ["on", "off"] |
           .accounts.login-throttling.enabled = false |
