@@ -52,6 +52,7 @@ import {
   pushScreen,
 } from "./mobile-navigation";
 import { createNotifyFeedback } from "./notify-feedback";
+import type { NotifyTarget } from "./notify-picker";
 import {
   type PushMotion,
   type ReleasedSwipe,
@@ -234,18 +235,18 @@ export function MobileShell(props: MobileShellProps) {
       ),
     );
   };
-  const openSettings = (page: MobileSettingsPage) => {
+  const openPage = (page: MobileScreenState) => {
     const state = mobileHistoryState(true, false);
     if (historyPolicy === "stack") window.history.pushState(state, "");
     else window.history.replaceState(state, "");
     setStack((current) =>
-      pushScreen(
-        current,
-        { kind: "settings", page },
-        platform.prefersReducedMotion(),
-      ),
+      pushScreen(current, page, platform.prefersReducedMotion()),
     );
   };
+  const openSettings = (page: MobileSettingsPage) =>
+    openPage({ kind: "settings", page });
+  const openNotifications = (target: NotifyTarget) =>
+    openPage({ kind: "notify", target });
   const runShellMenuAction = (action: ShellMenuAction) => {
     if (action !== "settings.open") return;
     if (
@@ -840,6 +841,13 @@ export function MobileShell(props: MobileShellProps) {
             })
           }
           onMembers={() => openMembers(detailsBuffer()?.id ?? 0)}
+          notify={detailsBuffer()?.notify}
+          onNotifications={() =>
+            openNotifications({
+              kind: "buffer",
+              bufferId: detailsBuffer()?.id ?? 0,
+            })
+          }
           title={detailsBuffer()?.title ?? ""}
         />
       )}

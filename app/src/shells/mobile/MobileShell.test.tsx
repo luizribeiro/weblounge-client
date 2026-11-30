@@ -1011,3 +1011,60 @@ function swipeAction(action: string): HTMLButtonElement {
   if (button === null) throw new Error(`no ${action} swipe action`);
   return button;
 }
+
+it("opens a channel's Notifications page from its details and goes back to the chat", async () => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({ matches: true }) as MediaQueryList),
+  );
+  const onChange = vi.fn(async () => undefined);
+  const channel: BufferProjection = {
+    ...buffer,
+    id: 3,
+    kind: "channel",
+    title: "#room",
+    notify: {
+      effective: "every",
+      set: "mentions",
+      network: "every",
+      muted: false,
+    },
+  };
+  render(() => (
+    <MobileShell
+      buffers={[channel]}
+      composerNotice={undefined}
+      completion={undefined}
+      memberships={new Map()}
+      messages={new Map()}
+      networks={[{ id: 1, label: "Local", nickname: "me", state: "online" }]}
+      notifySettings={{ networks: [networkNotify()], onChange }}
+      onLoadHistory={() => {}}
+      onMarkRead={() => {}}
+      onRequestCompletion={() => {}}
+      onSelectBuffer={() => {}}
+      onSend={async () => true}
+    />
+  ));
+
+  fireEvent.click(screen.getByRole("button", { name: /^#room/u }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Show details for #room" }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Notifications Mentions only" }),
+  );
+  const page = await screen.findByRole("region", { name: "Notifications" });
+  fireEvent.click(screen.getByRole("radio", { name: "Nothing" }));
+  expect(onChange).toHaveBeenCalledWith(1, {
+    kind: "conversation_level",
+    buffer_id: 3,
+    level: "nothing",
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(page).not.toBeInTheDocument());
+  expect(
+    screen.getByRole("textbox", { name: "Message #room" }),
+  ).toBeInTheDocument();
+});

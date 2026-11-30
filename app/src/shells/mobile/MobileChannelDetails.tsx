@@ -1,12 +1,18 @@
+import { Show } from "solid-js";
+import type { ConversationNotify } from "../../engine/generated/ConversationNotify";
 import { t } from "../../strings";
 import { MobileSheet } from "../../ui/MobileSheet";
 import styles from "./MobileChannelDetails.module.css";
+import { notifyStateLabel } from "./mobile-notify";
 
 interface MobileChannelDetailsProps {
   readonly title: string;
   readonly onDismiss: () => void;
   readonly onLeave: () => void;
   readonly onMembers: () => void;
+  /** Absent until the network's rules load. */
+  readonly notify?: ConversationNotify | undefined;
+  readonly onNotifications: () => void;
 }
 
 export function MobileChannelDetails(props: MobileChannelDetailsProps) {
@@ -29,6 +35,24 @@ export function MobileChannelDetails(props: MobileChannelDetailsProps) {
         <span>{t("members.label")}</span>
         <span aria-hidden="true">›</span>
       </button>
+      <Show when={props.notify}>
+        {(notify) => (
+          <button
+            class={styles.item}
+            onClick={() => {
+              props.onNotifications();
+              props.onDismiss();
+            }}
+            type="button"
+          >
+            <span>{t("settings.notifications")}</span>{" "}
+            <span>
+              {notifyStateLabel(notify())}
+              <span aria-hidden="true"> ›</span>
+            </span>
+          </button>
+        )}
+      </Show>
       <button
         class={styles.leave}
         onClick={() => {

@@ -29,6 +29,7 @@ import { movingTransform } from "../../ui/transform-motion";
 import type { SendText } from "../send-text";
 import { MobileChatList } from "./MobileChatList";
 import { MobileConversation } from "./MobileConversation";
+import { MobileNotifyPicker } from "./MobileNotifyPicker";
 import styles from "./MobileShell.module.css";
 import type { ChatFilter } from "./mobile-chats";
 import type { MobileScreen as Screen } from "./mobile-navigation";
@@ -197,6 +198,13 @@ export function MobileScreen(props: MobileScreenProps) {
           query={props.query}
           restoreScroll={() => props.chatsScrollTop() ?? 0}
           restoreVersion={props.chatsScrollVersion}
+        />
+      ) : props.screen.kind === "notify" ? (
+        <MobileNotifyPicker
+          buffers={props.buffers}
+          notify={props.notifySettings}
+          onBack={props.onBack}
+          target={props.screen.target}
         />
       ) : props.screen.kind === "settings" ? (
         <MobileSettings

@@ -1,3 +1,4 @@
+import type { ConversationNotify } from "../../engine/generated/ConversationNotify";
 import type { NotifyLevel } from "../../engine/generated/NotifyLevel";
 import type { BufferProjection } from "../../engine/protocol";
 import type { UnreadBadge } from "../../features/unread/unread-badge";
@@ -34,4 +35,11 @@ export function chatRowLabel(
 /** A channel's own level, or Default while it follows its network. */
 export function notifyChoiceLabel(level: NotifyLevel | null): string {
   return level === null ? t("notify.default") : t(`notify.level.${level}`);
+}
+
+/** Muted, or else the channel's own level or Default. */
+export function notifyStateLabel(
+  notify: Pick<ConversationNotify, "set" | "muted">,
+): string {
+  return notify.muted ? t("notify.state.muted") : notifyChoiceLabel(notify.set);
 }
