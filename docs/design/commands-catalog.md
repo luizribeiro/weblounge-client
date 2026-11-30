@@ -206,7 +206,7 @@ These commands are visible only on a soju connection (`Feature::Bouncer`, **unst
 | dehighlight | dehilight | Text \| Integer | Removes a highlight keyword. | client-only | M5 | S | anyone | no |
 | mute | — | Target? | Mutes notifications for a buffer (the Slack/Discord meaning, as in The Lounge). A quiet on a user is `/quiet`. | client-only (+ push filter) | M5 | S, P, C ("Mute") | anyone | no |
 | unmute | — | Target? | Restores notifications. | client-only | M5 | S, C | anyone | no |
-| notify | — | Text (`every\|mentions\|nothing\|default`), Target? | Sets the buffer's notification level (WeeChat `/buffer notify`). | client-only | M5 | C ("Notifications ›") | anyone | no |
+| notify | — | Text (`every\|mentions\|nothing\|default`), Target? | Sets the buffer's notification level (WeeChat `/buffer notify`). | client-only | M5 | S, C ("Notifications ›") | anyone | no |
 | settings | set | Text? | Opens Settings. `/set key value` changes a setting with fuzzy key completion. | client-only | M5 | S, P | anyone | no |
 | reconnect | — | NetworkName? | Reconnects now, skipping backoff. | `Client::reconnect` | M3 | S, P, N ("Reconnect") | anyone | no |
 | disconnect | — | NetworkName?, Text? | Disconnects one network on this device only. With always-on, your presence stays. | `Client::quit` | M3 | S, P, N ("Disconnect") | anyone | menu |
