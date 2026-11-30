@@ -1,0 +1,367 @@
+# 41 — Notification rules
+
+Status: decisions N1–N7 by Luiz (2026-11-30). The proposal with mockups is
+`docs/reference/notification-settings.html`; it is the source of truth for every surface below.
+This overrides parts of designs 23, 24, 29 and 36 and the commands catalog, listed under
+"Conflicts with signed-off text".
+
+## Problem
+
+weblounge.org is coming back, and the point of the comeback is a lively room that people hear
+about. Today a person is told only about DMs and mentions, with no way to ask for more or less.
+Three facts constrain any fix:
+
+1. **Ergo decides every push, and its rule is hard-coded.** A channel line pushes only when
+   `webpush.IsHighlight(text, account)` holds (`irc/channel.go:1439-1468`); a DM always pushes
+   (`irc/handlers.go:2614-2627`). Ergo's webpush config has no rule knob (`irc/config.go:763-771`).
+2. **A phone can't drop a push** (design 23 fact 4), so "every message" and mute must be decided
+   by whatever sends the push, not by the device.
+3. **Ergo's metadata is public.** It reports visibility `*` everywhere (`irc/metadata.go:61,77,93,
+   102,124,163,185`), `metadataCanISeeThisTarget` returns true for any user (`metadata.go:228-237`),
+   and WHOIS and MONITOR dump every key (`irc/server.go:681-685`, `irc/monitor.go:59-75`).
+
+## Decisions (Luiz, 2026-11-30)
+
+| ID | Decision |
+|---|---|
+| N1 | Rules live per account in Ergo metadata (`weblounge.org/notify`); a patch keeps the key owner-only, and the push path reads it. |
+| N2 | weblounge.org defaults to Every message, and existing accounts switch to it. |
+| N3 | Other networks default to Mentions & DMs. |
+| N4 | A muted channel still notifies mentions; a muted DM notifies nothing. |
+| N5 | The app icon badge counts what would notify. |
+| N6 | Phone swipe left becomes Read · Mute · Leave (Close for DMs). |
+| N7 | Phase 1 ships levels, mute and stacking. Timed mute, keywords, the bots switch and pause-all come later. |
+| N8 | Leaving (PART) a channel deletes its exception from the key; closing a DM keeps the DM's, so a muted bot stays muted when it messages again. |
+| N9 | The browser tab's favicon dot and "(N)" title count keep today's rule (DMs and mentions) and exclude muted conversations. Only the app icon badge follows N5. |
+
+## Rules model and evaluation
+
+One pure crate, `crates/notify-rules` (design 23's idea, kept), holds the types, the key codec,
+the classifier and the decision. It has no I/O and no papo dependency, so the engine, the service
+worker's wasm parser (`crates/push-payload`) and the iOS notification service extension all link
+it. Names arrive already casefolded by the caller.
+
+```rust
+pub enum Level { Every, Mentions, Nothing }
+
+pub struct Rules {
+    pub level: Option<Level>,                            // None: the network's default
+    pub conversations: BTreeMap<FoldedName, ConversationRule>,
+}
+
+/// Exists only when it differs from the default; the codec never stores an empty rule.
+pub struct ConversationRule { pub level: Option<Level>, pub muted: bool }
+
+pub enum Conversation<'a> { Channel(&'a FoldedName), Direct(&'a FoldedName) }
+pub struct LineFacts { pub own: bool, pub mentions_self: bool }
+pub enum Outcome { Silent, Chatter, Mention, Direct }
+
+pub fn decide(rules: &Rules, default: Level, conversation: Conversation, line: LineFacts) -> Outcome;
+pub fn mentions_self(text: &str, folded_nick: &str, folded_account: Option<&str>) -> bool;
+```
+
+`decide`, most specific first:
+
+1. Own line → `Silent`. Only PRIVMSG, NOTICE and ACTION lines in channels and DMs reach `decide`;
+   joins, parts, quits, modes and server-buffer lines never do.
+2. **DM:** muted → `Silent`. Otherwise the network level (`rules.level`, else `default`):
+   `Nothing` → `Silent`, else `Direct`. A DM has no level of its own; a stored one is ignored.
+3. **Channel:** `level` = the channel's override, else the network level, else `default`.
+   - A mention: `Nothing` → `Silent`, else `Mention`. Mute doesn't stop it (N4).
+   - Any other line: muted → `Silent`; `Every` → `Chatter`; else `Silent`.
+
+`Silent` still counts as unread. "Nothing" overall with `#ops` on Every notifies `#ops` chatter;
+a muted channel on Nothing notifies nothing.
+
+`mentions_self` is Ergo's rule (`irc/webpush/highlight.go`): the text lowercased, the casefolded
+name found with `-`, `_`, `|`, letters and digits as word characters, not inside a URL. It matches
+the account or the current nick. On weblounge.org they are the same: production runs always-on
+`mandatory` (`~/weblounge/services/ergo.nix:132`, asserted in `concierge.nix:134`), and Ergo then
+forces nick = account (`irc/client_lookup_set.go:111-125`), so Ergo's account check already
+catches nick mentions. The engine's row highlight (`state.rs:5710`, nick only, its own token rule)
+moves onto this classifier, as design 23 intended.
+
+**Defaults when the key is absent:** level = the server's advertised default (below), no
+exceptions. That is N2's migration: no account has the key yet, so everyone on weblounge.org gets
+Every message without a write.
+
+### Where a network's rules live
+
+| Network | Source | Who applies them |
+|---|---|---|
+| Advertises ISUPPORT `weblounge.org/NOTIFY` (our Ergo) | the account's `weblounge.org/notify` key | Ergo's push path; engine, page and worker for counts and display |
+| Anything else | a device record in `Space::Settings` | the open app only; push stays whatever that server does (N3 default Mentions & DMs) |
+
+The device copy is a `notify` field, holding the same encoded string, in design 29's network
+record `settings/network/<id>`. `<id>` is
+`NetworkKey` when it lands (design 29) and the network label the push routes already use until
+then (`crates/engine/src/pushed_messages.rs:14`).
+
+## Wire format of the key
+
+`METADATA * SET weblounge.org/notify :<value>`. Ergo caps key plus value at 350 bytes so a reply
+fits one line (`irc/metadata.go:16,205-209`), so the value budget is **330 bytes** (the smaller
+`max-value-bytes`, if advertised, wins; papo already enforces that one).
+
+```text
+value   = version *( SP field )
+version = "1"
+field   = name "=" [ item *( "," item ) ]      ; unknown names are ignored
+```
+
+| Field | Meaning |
+|---|---|
+| `l=a` / `l=m` / `l=n` | network level Every / Mentions & DMs / Nothing; absent = server default |
+| `a=` | conversations on Every message |
+| `m=` | conversations on Mentions only |
+| `n=` | conversations on Nothing |
+| `q=` | muted conversations (channels and DMs) |
+
+Example: `1 l=a m=#ops q=#random,bender` (29 bytes). Items are names casefolded with the server's
+casemapping (Ergo's `NameCasefolded()` and `nickCasefolded`; papo's `precis` feature matches it).
+Names contain neither space nor comma, so neither needs escaping.
+
+- **Canonical encoding.** Fields in the order `l a m n q`, items sorted bytewise, each name in at
+  most one of `a m n`, `l` written only once the person has chosen a level, then any unknown
+  fields (below). Rules that are all default with no unknown fields delete the key. Equal rules
+  always encode to the same string, so a no-op change sends nothing.
+- **Tolerant decoding.** Unknown field names and unknown level letters are ignored for evaluation.
+  An engine that rewrites the key keeps unknown fields verbatim, in their original order, after
+  the known ones, and counts them against the budget; otherwise an older client would silently drop
+  a field a newer one added, such as N7's keywords. A name in several level fields takes the last
+  one in string order (a fixture case). A first token other than `1` is unreadable: Ergo and the
+  engine apply defaults, and the engine refuses to overwrite it ("Set by a newer weblounge").
+  Additive growth (N7) uses new field names, so it never bumps the version.
+- **Lifetime (N8).** The engine's own PART of a channel removes that channel from the key in
+  the same coalesced write; closing a DM leaves the DM's entry. Stale channel entries therefore
+  don't use up the budget.
+- **Full.** A change whose encoding passes the budget is refused before sending, and the UI says
+  "Too many exceptions on this network. Reset one first." About 30 exceptions fit.
+- **Writes.** One write in flight per network; changes made meanwhile coalesce into the next. A
+  change applies to the newest value the engine knows, which `METADATA SUB` keeps current, so two
+  devices editing at once lose at most one round trip's edit. Ergo throttles own-metadata writes
+  to 10 per 2 minutes per account (`default.yaml` `metadata.client-throttle`, `handlers.go:3364`);
+  a `RATE_LIMITED` refusal retries after a backoff, and the local view stays optimistic meanwhile.
+
+## Ergo changes
+
+Two patches, each a branch of `luizribeiro/ergo` off v2.19.1, exported to `~/weblounge/pkgs/` by
+`scripts/export-ergo-patches` like the five in `pkgs/ergochat.nix`, and each meant to be offered
+upstream. `notify-rules` stacks on `private-metadata`, because its config check reads patch 1's
+prefix list. This repo's test Ergo fetches the fork commits (below). The nick-highlight change is not needed (see
+`mentions_self`); it stays only as the upstream candidate branch `push-nick-highlight`.
+
+### Patch 1: owner-only metadata keys
+
+Config `metadata.private-key-prefixes: [ "weblounge.org/" ]`, default empty (stock behaviour).
+For a user target, a key under a listed prefix is visible only to that user's own sessions
+(the same `*Client`, which under multiclient is the account). Channel keys are unaffected.
+Operators with the `metadata` capability don't see them either.
+
+- One filter on the read side: `GetMetadataFor(viewer)` and `ListMetadataFor(viewer)` beside
+  `ListMetadata` (`irc/getters.go:1044`), used by every non-owner read: GET (`handlers.go:3426`,
+  which answers another user's private key with `FAIL METADATA KEY_NO_PERMISSION`, as the spec
+  allows), LIST (`handlers.go:3442`), SYNC of a user, a channel's members and `*ALL`
+  (`metadata.go:69-156`), subscriber fan-out (`metadata.go:33-52`, own sessions only), MONITOR
+  online (`monitor.go:59-75`) and WHOIS (`server.go:681-685`).
+- The visibility token for a private key is `private` wherever it was hard-coded `*`.
+- Pre-registration metadata (`metadataUnregisteredHandler`) needs nothing extra: it is the
+  owner's own buffer.
+- Go tests: the prefix match, each read path for owner, other user and operator, and the reported
+  visibility.
+
+### Patch 2: the push path reads `weblounge.org/notify`
+
+Config `webpush.notify-rules: { enabled: true, default-level: every }`. Enabling it requires
+metadata on and a private prefix covering `weblounge.org/notify`; config load fails otherwise
+(next to the expiration check, `config.go:1866`). When enabled, Ergo advertises ISUPPORT
+`weblounge.org/NOTIFY=1,<a|m|n>`: the format versions it reads and the default level. The client
+trusts server storage only with this token, which therefore also promises privacy.
+
+- `irc/notifyrules`: parse and `Decide`, a Go mirror of the Rust crate, tested against the shared
+  fixture (copied to `irc/notifyrules/testdata/cases.json`). Ergo never writes the key, so its part
+  of the unknown-fields case checks that they leave decoding and decisions unchanged.
+- The parsed rules are cached on the `Client`, refreshed when the key is set, deleted, cleared or
+  loaded (`getters.go:981-1070`, `accounts.go:142`), so a push never parses.
+- Channel (`channel.go:1446-1468`): per member, replace the `IsHighlight` gate with
+  `Decide(channel.NameCasefolded(), mention)`, where `mention` is today's account check; skip on
+  `Silent`. The outer gate (`channel.go:1407`) is unchanged.
+- DM (`handlers.go:2614-2627`): skip when `Decide(Direct(details.nickCasefolded))` is `Silent`.
+- Every visible push stays `UrgencyHigh`: the relay forwards normal urgency only to Mozilla
+  (design 23, "Web Push urgency policy").
+- Risk to measure, not fix now: a member's push queue holds 16 (`client.go:53`); a burst in a busy
+  channel drops the overflow, which Ergo counts in `pushQueue.dropped`.
+
+## Engine, UI and platform boundaries
+
+- **papo** owns METADATA (`Client::metadata()`: `get`, `set`, `remove`, `subscribe`) and the
+  `MetadataChanged` event. The engine subscribes after `Connected`, never through the builder's
+  `metadata_subscriptions` (that fails the connection where the cap is missing). papo reports a
+  `RATE_LIMITED` refusal as `Refusal::Other` without its retry-after: a papo ask.
+- **Engine** owns, per network: the source (server when `Isupport::get("weblounge.org/NOTIFY")`
+  and the metadata feature are present, else device), the decoded rules, the save state, writes
+  and coalescing. It refuses server storage, deleting the key and falling back to the device, if a
+  stored value comes back with visibility `*`. It evaluates `decide` for every live line and every
+  read stub.
+  - `EngineRequest::ChangeNotify { network, change }` with
+    `NotifyChange = NetworkLevel(Level) | ConversationLevel { buffer, level: Option<Level> } |
+    Mute { buffer, muted } | Reset { buffer }`. A DM `ConversationLevel` is a typed refusal.
+  - `EngineEvent::NotifyRulesChanged { network, view }` with the level, default, source, save
+    state (`Saved | Saving | Failed(reason) | Full | NewerFormat`) and exceptions (channels then DMs,
+    each with its level and mute). Each `BufferProjection` gains
+    `notify: { effective: Level, set: Option<Level>, muted: bool }`.
+  - Read model (`crates/engine/src/read_model.rs:365-475`): `muted: bool` becomes the conversation's
+    rule. `mentions(c)` = unread mention stubs whose outcome isn't `Silent`; the app badge (N5) =
+    unread stubs whose outcome isn't `Silent`, summed; `BadgeKind` gains `Quiet` for a muted row,
+    which a notifying mention still raises to `Mention`. The shared fixture
+    `fixtures/read-state/read-model.json` goes to version 2.
+  - Browser tab (N9, design 23 Badging): red and the "(N)" title count stay DM unread plus
+    channel mentions, now leaving out muted conversations, even a muted channel's notifying
+    mention. It is a separate projection from the app badge.
+  - `NotifiableMessageReceived` (design 23 addendum) fires for any outcome but `Silent` and
+    carries it, so the page can stack.
+- **Platform**: the service worker and the iOS NSE classify a push with the same crate: the route
+  record (`RouteMeta`, `crates/push-payload/src/format.rs:12`) gains the account and the current
+  rules string so the worker can tell chatter from a mention. They stack (below); the page does
+  the same for page notifications. The worker's per-conversation counts follow N5 by
+  construction, since Ergo only pushes what notifies; the page seeds them from the engine's
+  notifying counts instead of DM unread plus mentions.
+- **UI** renders the engine's projections and sends `ChangeNotify`; it never evaluates rules.
+
+### Stacking
+
+- `Chatter` from one conversation shares one notification, replaced as lines arrive, with design
+  23's `· N new messages` suffix. It sounds only after a quiet spell: when that conversation's
+  previous chatter notification is older than **5 minutes** (`QUIET_SPELL` in the crate) or was
+  read or dismissed since.
+- `Direct` and `Mention` never fold into the chatter stack and always sound. Notification data
+  gains `stream: chatter | alert`; the logical collapse key becomes conversation plus stream, so
+  cleanup of chatter never closes a mention. A conversation's alerts keep design 23's existing
+  per-conversation collapse with count.
+- Close-on-read is unchanged: a mark closes both streams.
+- Unverified: whether the iPhone home-screen web app honours a silent replacement. If it doesn't,
+  every chatter line there sounds, and mute is the answer. Device check V8.
+
+## UI surfaces
+
+Drawn in `docs/reference/notification-settings.html`; follow it.
+
+- **Settings → Notifications** (`app/src/features/settings/NotificationsSettings.tsx`,
+  `MobileSettings.tsx`): "Notify me about" per network (one row with one network), then
+  Exceptions (every non-default conversation with Reset; on the phone each opens its picker), then
+  the existing This device rows. The section now shows on every platform. The phone root row reads
+  the level, or "Push off" when this device's push is off.
+- **Sidebar rows** (`app/src/features/sidebar/SidebarRow.tsx`): muted = dimmed, crossed-out bell,
+  grey count; Mentions only = an `@` mark; DM mentions keep the accent badge.
+- **Context menu** (`app/src/ui/ContextMenu.tsx`): stays flat. Items gain an optional `checked`
+  (rendered as `menuitemradio`) and a group label, for "Mute #x" and the "Notify me about" group
+  (Default with its resolved level, Every message, Mentions only, Nothing). A DM's menu has only
+  Mute.
+- **Header bell** (`app/src/features/conversation/ConversationHeader.tsx`, desktop and phone
+  landscape): bell, `@` bell or crossed-out bell, tooltip "Notifications: <level>", opening the
+  same choices.
+- **Phone**: swipe Read · Mute · Leave/Close (N6, `app/src/shells/mobile/mobile-row-swipe.ts`),
+  Unmute on a muted row; the full swipe still leaves or closes. The long-press sheet
+  (`MobileChatActionSheet.tsx`) gains Mute and "Notifications ›"; that picker page also opens from
+  channel details (`MobileChannelDetails.tsx`); a DM's shows only the Mute switch.
+- **Commands** (design 14 registry): `/mute [conversation]`, `/unmute [conversation]`,
+  `/notify every|mentions|nothing|default [conversation]`. `/notify` with a level in a DM answers
+  "Direct messages only have Mute"; `/mute` in a server buffer answers "Only channels and direct
+  messages can be muted". ⌘K gains "Mute conversation" and
+  "Notification settings".
+- **Copy** where rules are device-only: "On this network these apply while weblounge is open."
+
+## Build order
+
+Each step is one agent's task and ships with its tests and, where a user can see it, a Playwright
+journey.
+
+1. **Fixture and crate.** `fixtures/notify-rules/cases.json` and `crates/notify-rules` (codec,
+   `decide`, `mentions_self`, budget, quiet spell), Rust tests.
+2. **Ergo patch 1** on the fork, Go tests.
+3. **Ergo patch 2** on the fork (stacked on 1), Go tests including the fixture copy.
+4. **Test Ergo.** One `nix/` derivation builds Ergo from the fork commits for `nix/ergo.nix`,
+   `nix/ergo-weblounge.nix` and `nix/push-e2e.nix`, with the two config blocks on; a flake check
+   diffs the fork's fixture copy against ours. Also make the test profiles' always-on match
+   production's `mandatory`: `nix/ergo-weblounge.nix:28` and `nix/push-e2e.nix:226` say `opt-out`
+   and `nix/ergo.nix:38` says `opt-in`. Without it nick = account and metadata persistence (Ergo
+   saves metadata only for always-on clients, `getters.go:981-987`) differ from production, so
+   e2e results would too. Fix the specs that assumed otherwise.
+5. **Relay.** Raise `MAX_HELD_PUSHES_PER_ACCOUNT` (100, `crates/push-relay/src/db.rs:26`; overflow
+   drops the oldest, possibly a DM) to 1000. The relay's nginx limits need no change (Server asks).
+6. **Engine rules.** Source detection, read/subscribe/write/coalesce, device fallback, requests
+   and events, the visibility check.
+7. **Engine counts.** Read model and app badge (N5), `Quiet` badges, the classifier swap,
+   `NotifiableMessageReceived` outcomes. Visible in the sidebar and badge, so it ships a journey.
+8. **Settings → Notifications**: level and Exceptions, desktop and phone.
+9. **Desktop**: sidebar look, context-menu items, header bell, commands, palette.
+10. **Phone**: swipe Mute, long-press sheet, Notifications picker page.
+11. **Stacking**: service worker, page and NSE; then device check V8.
+
+The client can ship before the server: without the ISUPPORT token weblounge.org stays
+device-local with Mentions & DMs, which is what stock Ergo pushes.
+
+## Out of scope (N7 and beyond)
+
+Timed mute (F57), keywords (F58), the bots switch (F59; bots notify like anyone until then),
+pause-all (F60; the phone's Focus covers it), more exceptions than one key holds (F61), DM mutes
+that follow a renamed peer (keyed by nick today), per-sender rules, quiet hours, push on networks
+whose server doesn't enforce these rules, Android APK (F18) and Mac push (F41).
+
+## Testing
+
+- **Shared fixture**, `fixtures/notify-rules/cases.json` (versioned, cases as data): decode,
+  canonical encode, `decide` and `mentions_self` cases, including unknown fields, unknown
+  version, duplicates, a rewrite that keeps unknown fields verbatim and in order after the known
+  ones (Rust checks the re-encoded value; Go checks the same value decodes and decides as without
+  them), budget overflow, muted mention, DM under Nothing, overrides above and below
+  the network level, URLs and word boundaries. Rust (`crates/notify-rules`) and Go
+  (`irc/notifyrules`) both run it.
+- **Rust units**: the crate; engine source detection, coalescing, rate-limit retry, visibility
+  refusal and device fallback with `papo_testing::wire()`; read-model fixture v2; worker stacking
+  and quiet spell in `push-payload`.
+- **Go tests** in each patch, as listed above.
+- **Playwright against local (patched) Ergo**: change the level in Settings and see a hidden DM's
+  page notification stop; a second context of the same account sees the change live and after
+  reload; mute from the context menu dims the row, greys its count and drops it from the badge,
+  while a mention there still notifies; `#ops` on Every under Nothing; the header bell; `/mute`,
+  `/unmute`, `/notify`; phone swipe, sheet and picker; another account's `METADATA GET` of our key
+  is refused. The push VM test (`nix/push-e2e.nix`) checks chatter pushes, muted channel and DM
+  don't, a mention in a muted channel does.
+- **nativeFeelAudit** and its idle/hidden checks stay green for the sidebar, menu, bell, swipe,
+  sheet and Settings; screenshots compared with the mockup before merge.
+
+## Server asks
+
+1. **SV8**: deploy Ergo with both exported patches and the config
+   `metadata.private-key-prefixes: [ "weblounge.org/" ]`,
+   `webpush.notify-rules: { enabled: true, default-level: every }`.
+
+No relay limit change is needed, although one channel line now becomes a push per member per
+device. The per-home zone (`push_relay_homes`, `~/weblounge/services/push-relay.nix:120-131`) keys
+our own Ergo, on loopback and credenza's IPv4, by an empty string, which nginx doesn't count, so it
+limits only foreign homes; `tests/e2e/push-relay.py` there asserts this. What applies to us is the
+per-route limit, 5 r/s burst 100 per device, which is ample.
+
+## Conflicts with signed-off text
+
+- **Design 23.** Goal "v1 has no settings" and the non-goal "rule editing" end here. "One rule for
+  mentions" said Ergo stays unpatched; Ergo now reads the rules (its mention rule stays the
+  account). "Rules data model" (Matrix-shaped list, scopes, device `AppBadge`) is replaced by the
+  smaller model above; it grows by new fields. "Never store rules in `draft/metadata-2` on Ergo" is
+  answered by patch 1. The deferred "where rules live" is decided: a metadata key, not a vendor
+  command. Badging's "app badge = sum of mentions" becomes N5, and the addendum's "which messages"
+  becomes "any outcome but `Silent`".
+- **Design 24.** "`mentions(c)` … 0 when muted" and §3's "muting changes the projected mention
+  count to zero" conflict with N4: a muted channel's mentions count. §3's app badge becomes N5.
+- **Design 22** (`22-storage.md:43`, "no settings sync") and **design 29** D9: notification rules
+  are account state on servers that support it, not a device setting. Design 29's
+  `AppSetting::NotifyAbout(Alert)` (never built) becomes per-network rules outside `Settings`; its
+  "applies to every network" and its out-of-scope "server-side notification rules, per-network
+  notification overrides" are overridden. D11 still holds (conversation choices are made in the
+  conversation), but Settings now lists them under Exceptions.
+- **Design 36.** The page row's description "direct messages and mentions" becomes "what you're
+  notified about"; its out-of-scope "Notify me about" is this design.
+- **Commands catalog.** `/notify` was MONITOR's command and `notify-level` the buffer level with
+  `all|mentions|none`. Now `/notify every|mentions|nothing|default` sets the level, and MONITOR is
+  `/monitor` (alias `watch`).

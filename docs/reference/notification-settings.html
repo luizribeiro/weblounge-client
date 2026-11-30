@@ -1,0 +1,444 @@
+<title>weblounge Notification Settings</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; mockups sit in "device" frames that wrap side by side. Colours are weblounge's Lounge tokens. */
+:root {
+  --bg: #efe8d8; --fg: #1b2a22; --muted: #656b5f; --line: #cecbbc;
+  --panel: #f7f3eb; --soft: #ecdcc1; --accent: #7a4a2a; --danger: #9a3b2e;
+  --sel: #e6d6b8; --ok: #3f6b4a; --rec: #3f6b4a; --rec-bg: #dfe6d3;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --r: 3px; --rc: 6px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15231c; --fg: #efe8d8; --muted: #a2a396; --line: #354037;
+  --panel: #1c2a22; --soft: #2b3326; --accent: #e3b778; --danger: #eba293;
+  --sel: #2f3b2f; --ok: #9cc7a4; --rec: #9cc7a4; --rec-bg: #23362a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #15231c; --fg: #efe8d8; --muted: #a2a396; --line: #354037;
+  --panel: #1c2a22; --soft: #2b3326; --accent: #e3b778; --danger: #eba293;
+  --sel: #2f3b2f; --ok: #9cc7a4; --rec: #9cc7a4; --rec-bg: #23362a; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 62rem; margin: 0 auto; padding-block: 40px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 2rem; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 1.3rem; letter-spacing: -0.01em; margin: 56px 0 6px; text-wrap: balance; }
+h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 28px 0 10px; font-weight: 600; }
+p { margin: 0 0 12px; max-width: 42rem; }
+.lede { font-size: 1.05rem; color: var(--muted); max-width: 44rem; }
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+code { background: var(--soft); padding: 1px 5px; border-radius: var(--r); }
+a { color: var(--accent); }
+.kicker { font-family: var(--mono); font-size: 12px; color: var(--accent); margin-bottom: 10px; }
+
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 24px; }
+.summary div { border-top: 2px solid var(--fg); padding-top: 10px; min-width: 0; }
+.summary b { display: block; margin-bottom: 4px; }
+.summary span { color: var(--muted); font-size: 14px; }
+
+.callout { border: 1px solid var(--line); background: var(--panel); border-radius: var(--rc); padding: 16px 18px; margin: 16px 0; max-width: 44rem; }
+.callout b { color: var(--accent); }
+
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-family: var(--mono); font-size: 13px; margin: 14px 0; }
+.flow span.n { border: 1px solid var(--line); background: var(--panel); padding: 6px 10px; border-radius: var(--r); }
+.flow span.n.hi { border-color: var(--accent); color: var(--accent); }
+.flow span.a { color: var(--muted); }
+
+.tablebox { overflow-x: auto; margin: 12px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 520px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+td.y { color: var(--ok); font-weight: 600; } td.n { color: var(--muted); }
+
+/* mockup frames */
+.stage { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin: 16px 0 8px; }
+.cap { font-size: 13px; color: var(--muted); margin-top: 8px; max-width: 360px; }
+.fig { min-width: 0; max-width: 100%; }
+.win { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.08); font-size: 13px; max-width: 100%; }
+.phone { width: 300px; max-width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 28px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.08); font-size: 14px; position: relative; }
+.phone .status { height: 26px; }
+.icon { width: 15px; height: 15px; flex: 0 0 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* desktop settings */
+.set { display: grid; grid-template-columns: 150px 1fr; width: 640px; max-width: 100%; min-height: 470px; }
+.set nav { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+.set nav div { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: var(--r); color: var(--muted); }
+.set nav div.on { background: var(--sel); color: var(--fg); font-weight: 500; }
+.set .pane { padding: 4px 22px 20px; min-width: 0; }
+.sec { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 600; margin: 18px 0 2px; display: flex; justify-content: space-between; gap: 8px; }
+.sec i { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.row { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.row .l { min-width: 0; }
+.row .l b { font-weight: 500; display: block; }
+.row .l span { color: var(--muted); font-size: 12px; }
+.row.stack { flex-direction: column; align-items: stretch; gap: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; flex: 0 0 auto; }
+.seg span { padding: 4px 10px; font-size: 12px; white-space: nowrap; border-left: 1px solid var(--line); }
+.seg span:first-child { border-left: 0; }
+.seg span.on { background: var(--fg); color: var(--bg); font-weight: 500; }
+.seg.full { display: flex; } .seg.full span { flex: 1; text-align: center; }
+.sw { width: 30px; height: 18px; border-radius: 9px; background: var(--line); position: relative; flex: 0 0 30px; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); }
+.sw.on { background: var(--ok); } .sw.on::after { left: 14px; }
+.exc { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 12.5px; }
+.exc .nm { flex: 1; min-width: 0; }
+.exc .val { color: var(--muted); }
+.exc .x { color: var(--muted); font-size: 11px; border: 1px solid var(--line); border-radius: var(--r); padding: 0 5px; }
+.p2 { font-family: var(--mono); font-size: 10px; color: var(--accent); border: 1px solid var(--accent); border-radius: 2px; padding: 0 4px; margin-left: 6px; vertical-align: 1px; font-weight: 500; }
+
+/* desktop sidebar + menu */
+.desk { display: grid; grid-template-columns: 200px 1fr; width: 640px; max-width: 100%; height: 340px; position: relative; }
+.side { background: var(--panel); border-right: 1px solid var(--line); padding: 10px 6px; display: flex; flex-direction: column; gap: 1px; }
+.side .grp { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); padding: 8px 8px 4px; font-weight: 600; }
+.side .ch { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--r); }
+.side .ch .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side .ch.unread .nm { font-weight: 600; }
+.side .ch.sel { background: var(--sel); }
+.side .ch.target { outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+.side .ch.muted { color: var(--muted); }
+.side .ch .ic { color: var(--muted); }
+.cnt { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.cnt.men { color: var(--bg); background: var(--accent); border-radius: 8px; padding: 0 6px; font-weight: 500; }
+.main { padding: 0; min-width: 0; display: flex; flex-direction: column; }
+.hdr { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.hdr .t { font-weight: 600; } .hdr .topic { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.hbtn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r); color: var(--muted); }
+.hbtn.act { background: var(--sel); color: var(--fg); }
+.msgs { padding: 10px 14px; color: var(--muted); font-size: 12.5px; display: flex; flex-direction: column; gap: 6px; }
+.msgs b { color: var(--fg); font-weight: 600; margin-right: 6px; }
+.menu { position: absolute; background: var(--bg); border: 1px solid var(--line); border-radius: var(--rc); box-shadow: 0 12px 28px rgba(0,0,0,0.18); padding: 5px; width: 210px; font-size: 13px; z-index: 2; }
+.menu .it { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: var(--r); }
+.menu .it.hv { background: var(--sel); }
+.menu .it .ck { width: 14px; color: var(--accent); font-weight: 700; }
+.menu .it .k { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+.menu .hd { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 6px 8px 2px; font-weight: 600; }
+.menu .sep { height: 1px; background: var(--line); margin: 4px 2px; }
+.menu .it.dz { color: var(--danger); }
+
+/* phone */
+.ptitle { font-size: 26px; font-weight: 700; padding: 4px 16px 8px; letter-spacing: -0.02em; }
+.pbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px 10px; border-bottom: 1px solid var(--line); }
+.pbar .back { color: var(--accent); }
+.pbar .tt { flex: 1; text-align: center; font-weight: 600; margin-right: 40px; }
+.chat { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--bg); position: relative; }
+.chat .av { width: 34px; height: 34px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-weight: 600; color: var(--muted); flex: 0 0 34px; font-size: 13px; }
+.chat .body { flex: 1; min-width: 0; }
+.chat .top { display: flex; gap: 6px; align-items: center; }
+.chat .top .nm { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; gap: 5px; align-items: center; }
+.chat .prev { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat.muted .nm { color: var(--muted); font-weight: 500; }
+.swipewrap { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
+.swipewrap .chat { border-bottom: 0; transform: translateX(-198px); }
+.acts { position: absolute; inset: 0 0 0 auto; display: flex; width: 198px; }
+.acts div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11.5px; color: #fff; font-weight: 500; }
+.acts .read { background: #5c6f86; } .acts .mute { background: #8a6a3a; } .acts .leave { background: #9a3b2e; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 8px 0 18px; box-shadow: 0 -10px 30px rgba(0,0,0,0.15); }
+.sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 8px; }
+.sheet .sh { padding: 4px 18px 10px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.sheet .opt { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid var(--line); }
+.sheet .opt .v { margin-left: auto; color: var(--muted); font-size: 13px; }
+.sheet .opt.dz { color: var(--danger); }
+.dim { position: absolute; inset: 0; background: rgba(0,0,0,0.28); }
+.pick { padding: 6px 0; }
+.pick .o { display: flex; gap: 10px; padding: 11px 16px; border-bottom: 1px solid var(--line); align-items: flex-start; }
+.pick .o .ck { width: 16px; color: var(--accent); font-weight: 700; flex: 0 0 16px; }
+.pick .o small { display: block; color: var(--muted); font-size: 12px; }
+.pick .note { padding: 10px 16px; color: var(--muted); font-size: 12px; }
+.psec { padding: 14px 16px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.prow { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.prow .v { margin-left: auto; color: var(--muted); font-size: 13px; }
+
+/* notification stack */
+.notif { width: 320px; max-width: 100%; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; font-size: 13px; box-shadow: 0 6px 18px rgba(0,0,0,0.08); }
+.notif .h { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; margin-bottom: 2px; }
+.notif b { display: block; }
+.nstack { display: flex; flex-direction: column; gap: 8px; }
+
+/* decisions */
+.dec { display: grid; gap: 14px; margin-top: 16px; }
+.d { border: 1px solid var(--line); border-radius: var(--rc); padding: 14px 16px; background: var(--panel); }
+.d .q { font-weight: 600; margin-bottom: 6px; }
+.d .q .id { font-family: var(--mono); color: var(--accent); margin-right: 8px; font-weight: 500; }
+.d .rec { display: inline-block; background: var(--rec-bg); color: var(--rec); border-radius: var(--r); padding: 1px 7px; font-size: 12px; font-weight: 600; margin-right: 6px; }
+.d p { margin: 4px 0; font-size: 14px; }
+.d .alt { color: var(--muted); font-size: 13.5px; }
+ol.build { padding-left: 1.3em; max-width: 44rem; }
+ol.build li { margin-bottom: 8px; }
+ol.build li span { color: var(--muted); font-size: 14px; display: block; }
+@media (max-width: 680px) { .set { grid-template-columns: 1fr; } .set nav { display: none; } .desk { grid-template-columns: 150px 1fr; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="belloff" viewBox="0 0 24 24"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+  <symbol id="paint" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c.93 0 1.5-.75 1.5-1.5 0-.4-.15-.74-.4-1-.25-.26-.4-.6-.4-1 0-.83.67-1.5 1.5-1.5H16a6 6 0 0 0 6-6c0-5-4.5-9-10-9z"/></symbol>
+  <symbol id="read" viewBox="0 0 24 24"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></symbol>
+  <symbol id="leave" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+</svg>
+
+<div class="wrap">
+  <div class="kicker">Proposal · 30 Nov 2026 · for Luiz</div>
+  <h1>weblounge notification settings</h1>
+  <p class="lede">Notify on every message by default, let people dial each network down to mentions or nothing, and let them override any channel or DM from the place they already are: the sidebar, the conversation header, the phone's chat list.</p>
+
+  <div class="summary">
+    <div><b>Three levels</b><span>Every message (default), Mentions &amp; DMs, Nothing. Set once per network in Settings.</span></div>
+    <div><b>Per conversation</b><span>Any channel can go up or down a level. Any channel or DM can be muted.</span></div>
+    <div><b>Kept on the server</b><span>Our Ergo stores your choices and decides what to push, so a closed iPhone obeys them and every device agrees.</span></div>
+    <div><b>Close at hand</b><span>Right-click menu and a header bell on desktop; swipe, long-press and the details sheet on the phone; <code>/mute</code> everywhere.</span></div>
+  </div>
+
+  <h2>Why this needs a server change</h2>
+  <p>When the app is closed, nothing on the phone is connected. Ergo notices each message and sends the push, and it only ever pushes DMs and lines that contain your account name. The phone can't throw a push away either: iOS requires every push to show a notification, and revokes the subscription if it doesn't.</p>
+  <div class="flow">
+    <span class="n">message in #lounge</span><span class="a">→</span>
+    <span class="n hi">Ergo: does this account want it?</span><span class="a">→</span>
+    <span class="n">push relay</span><span class="a">→</span>
+    <span class="n">phone shows it</span>
+  </div>
+  <div class="callout"><b>So "every message" can't be a setting in the app alone.</b> Without a change to Ergo, the app could notify on every message only while it is open; a closed phone would keep getting DMs and mentions only, and mutes would be ignored. Ergo already stores per-account metadata, and papo already speaks it, so the choices live in one private metadata key (<code>weblounge.org/notify</code>). A small patch to our Ergo (we already carry five) keeps that key visible only to its owner, since Ergo shows every user's metadata to everyone, and reads it before every push, since Ergo's push rule is hard-coded with no setting. The same patch makes a channel line that names your <em>nick</em> count as a mention, not just your account name.</div>
+
+  <h2>The rules</h2>
+  <h3>Levels</h3>
+  <div class="tablebox"><table>
+    <tr><th>Level</th><th>DMs</th><th>Mentions of you</th><th>Other channel messages</th></tr>
+    <tr><td><b>Every message</b> <span class="mono" style="color:var(--muted)">default</span></td><td class="y">notify</td><td class="y">notify</td><td class="y">notify</td></tr>
+    <tr><td><b>Mentions &amp; DMs</b></td><td class="y">notify</td><td class="y">notify</td><td class="n">unread only</td></tr>
+    <tr><td><b>Nothing</b></td><td class="n">unread only</td><td class="n">unread only</td><td class="n">unread only</td></tr>
+  </table></div>
+  <p>A channel can override its network's level with <b>Every message</b>, <b>Mentions only</b> or <b>Nothing</b>; the most specific setting wins. So "Nothing" overall with <code>#ops</code> on Every message works, and so does "Every message" with <code>#random</code> on Mentions only.</p>
+
+  <h3>Mute</h3>
+  <p>Mute is the quick "be quiet" switch, separate from the level, as in Slack. A muted conversation:</p>
+  <ul style="max-width:42rem">
+    <li>stops notifying, except when someone mentions you (a muted DM doesn't notify at all);</li>
+    <li>sits dimmed in the list with a crossed-out bell and a grey unread count, and drops out of the app icon badge;</li>
+    <li>keeps its place in the list and its history; unmuting restores the level it had.</li>
+  </ul>
+
+  <h3>Always true</h3>
+  <ul style="max-width:42rem">
+    <li>Your own messages, joins, parts, quits, mode changes and server notices never notify.</li>
+    <li>Nothing notifies while you're actively using weblounge on any device (this already works).</li>
+    <li>Settings are per account and shared by all your devices. "Push on this device" stays a per-device switch.</li>
+    <li>On networks other than weblounge.org, the same rules apply while weblounge is open. Push there still depends on that network's server.</li>
+  </ul>
+
+  <h2>Settings → Notifications</h2>
+  <p>Two groups: what you get notified about (your account, every device), and whether this device shows it. Most people have one network, so they see one "Notify me about" control. With more networks, each gets its own row.</p>
+  <div class="stage">
+    <div class="fig">
+      <div class="win"><div class="set">
+        <nav>
+          <div><svg class="icon"><use href="#paint"/></svg>Appearance</div>
+          <div><svg class="icon"><use href="#globe"/></svg>Networks</div>
+          <div class="on"><svg class="icon"><use href="#bell"/></svg>Notifications</div>
+          <div><svg class="icon"><use href="#cog"/></svg>About</div>
+        </nav>
+        <div class="pane">
+          <div class="sec">Notify me about <i>all your devices</i></div>
+          <div class="row stack">
+            <div class="l"><b>weblounge.org</b><span>Channels and DMs can override this from their menu or bell.</span></div>
+            <div class="seg full"><span class="on">Every message</span><span>Mentions &amp; DMs</span><span>Nothing</span></div>
+          </div>
+          <div class="row"><div class="l"><b>Messages from bots <span class="p2">LATER</span></b><span>Off: bots notify only when they mention you.</span></div><div class="sw"></div></div>
+          <div class="row stack"><div class="l"><b>Keywords <span class="p2">LATER</span></b><span>Notify like a mention when these words appear.</span></div></div>
+          <div class="sec">Exceptions <i>3</i></div>
+          <div class="exc"><span class="nm">#random</span><span class="val">Muted</span><span class="x">Reset</span></div>
+          <div class="exc"><span class="nm">#ops</span><span class="val">Mentions only</span><span class="x">Reset</span></div>
+          <div class="exc"><span class="nm">bender</span><span class="val">Muted</span><span class="x">Reset</span></div>
+          <div class="sec">This device</div>
+          <div class="row"><div class="l"><b>Push notifications</b><span>While weblounge is closed.</span></div><div class="sw on"></div></div>
+          <div class="row"><div class="l"><b>Show unread in the tab</b><span>Browser tabs only.</span></div><div class="sw on"></div></div>
+        </div>
+      </div></div>
+      <div class="cap">Desktop. "Exceptions" lists every conversation that differs from the default, so someone can find the channel they muted months ago. "This device" rows already exist.</div>
+    </div>
+    <div class="fig">
+      <div class="phone">
+        <div class="status"></div>
+        <div class="pbar"><span class="back">‹ Settings</span><span class="tt">Notifications</span></div>
+        <div class="psec">Notify me about</div>
+        <div style="padding: 0 16px 10px"><div class="seg full"><span class="on">Every message</span><span>Mentions</span><span>Nothing</span></div>
+          <div style="color:var(--muted);font-size:12px;margin-top:6px">On all your devices. Channels and DMs can override this.</div></div>
+        <div class="psec">Exceptions</div>
+        <div class="prow">#random<span class="v">Muted ›</span></div>
+        <div class="prow">#ops<span class="v">Mentions only ›</span></div>
+        <div class="prow">bender<span class="v">Muted ›</span></div>
+        <div class="psec">This device</div>
+        <div class="prow">Push notifications<span class="v"><span class="sw on" style="display:inline-block"></span></span></div>
+        <div style="height:18px"></div>
+      </div>
+      <div class="cap">Phone. The Settings root row reads "Every message" (or "Push off" when this device's push is off).</div>
+    </div>
+  </div>
+
+  <h2>Desktop: right-click and the header bell</h2>
+  <p>Right-clicking a channel adds a Mute item and a "Notify me about" group with checkmarks, inside the context menu we already have (no submenus, which are fiddly with a mouse). The conversation header gets a bell that shows the conversation's state at a glance and opens the same choices.</p>
+  <div class="stage">
+    <div class="fig">
+      <div class="win"><div class="desk">
+        <div class="side">
+          <div class="grp">Channels</div>
+          <div class="ch unread"><span class="nm"># lounge</span><span class="cnt">4</span></div>
+          <div class="ch sel"><span class="nm"># weblounge</span></div>
+          <div class="ch unread target"><span class="nm"># feedback</span><span class="cnt">12</span></div>
+          <div class="ch muted"><span class="nm"># random</span><svg class="icon ic"><use href="#belloff"/></svg><span class="cnt">31</span></div>
+          <div class="ch"><span class="nm"># ops</span><svg class="icon ic"><use href="#at"/></svg></div>
+          <div class="grp">Direct messages</div>
+          <div class="ch unread"><span class="nm">pgray</span><span class="cnt men">2</span></div>
+          <div class="ch muted"><span class="nm">bender</span><svg class="icon ic"><use href="#belloff"/></svg></div>
+        </div>
+        <div class="main">
+          <div class="hdr"><span class="t"># weblounge</span><span class="topic">the client, the server, the lounge</span><span class="hbtn"><svg class="icon"><use href="#bell"/></svg></span></div>
+          <div class="msgs"><div><b>luiz</b>shipping the bell today</div><div><b>pgray</b>nice</div></div>
+        </div>
+        <div class="menu" style="left: 150px; top: 82px">
+          <div class="it">Mark as read</div>
+          <div class="it hv"><svg class="icon"><use href="#belloff"/></svg>Mute #feedback</div>
+          <div class="sep"></div>
+          <div class="hd">Notify me about</div>
+          <div class="it"><span class="ck">✓</span>Default <span class="k">Every message</span></div>
+          <div class="it"><span class="ck"></span>Every message</div>
+          <div class="it"><span class="ck"></span>Mentions only</div>
+          <div class="it"><span class="ck"></span>Nothing</div>
+          <div class="sep"></div>
+          <div class="it dz">Leave #feedback</div>
+        </div>
+      </div></div>
+      <div class="cap">Sidebar. Muted rows are dimmed with a crossed-out bell and a grey count; a channel set to Mentions only shows <svg class="icon" style="vertical-align:-3px"><use href="#at"/></svg>; DM mentions keep the accent badge. A DM's menu has only Mute, since every DM message is already "for you".</div>
+    </div>
+    <div class="fig">
+      <div class="win" style="width: 340px; max-width: 100%; position: relative; height: 250px">
+        <div class="hdr"><span class="t"># ops</span><span class="topic">alerts and deploys</span><span class="hbtn act"><svg class="icon"><use href="#at"/></svg></span></div>
+        <div class="menu" style="right: 10px; top: 46px; width: 230px">
+          <div class="hd">#ops notifies you about</div>
+          <div class="it"><span class="ck"></span>Default <span class="k">Every message</span></div>
+          <div class="it"><span class="ck"></span>Every message</div>
+          <div class="it"><span class="ck">✓</span>Mentions only</div>
+          <div class="it"><span class="ck"></span>Nothing</div>
+          <div class="sep"></div>
+          <div class="it"><svg class="icon"><use href="#belloff"/></svg>Mute</div>
+        </div>
+      </div>
+      <div class="cap">Header bell, also on phones in landscape. Its icon is the bell, the @ bell or the crossed-out bell; its tooltip says "Notifications: Mentions only".</div>
+    </div>
+  </div>
+  <p>Commands, from the catalog we already planned: <code>/mute</code>, <code>/unmute</code> and <code>/notify every|mentions|nothing|default</code> on the current conversation or a named one. The ⌘K palette gets "Mute conversation" and "Notification settings".</p>
+
+  <h2>Phone: swipe, long-press and details</h2>
+  <p>Swiping a row left already reveals Read and Leave. Mute joins them, as in Telegram, because it's the action people reach for most once everything notifies. Long-press and the channel details sheet carry the full choice.</p>
+  <div class="stage">
+    <div class="fig">
+      <div class="phone" style="height: 470px">
+        <div class="status"></div>
+        <div class="ptitle">Chats</div>
+        <div class="chat"><div class="av">#</div><div class="body"><div class="top"><span class="nm">#lounge</span><span class="cnt">4</span></div><div class="prev">alice: anyone up for the meetup?</div></div></div>
+        <div class="swipewrap">
+          <div class="acts"><div class="read"><svg class="icon"><use href="#read"/></svg>Read</div><div class="mute"><svg class="icon"><use href="#belloff"/></svg>Mute</div><div class="leave"><svg class="icon"><use href="#leave"/></svg>Leave</div></div>
+          <div class="chat"><div class="av">#</div><div class="body"><div class="top"><span class="nm">#feedback</span><span class="cnt">12</span></div><div class="prev">bender: filed B55 for the</div></div></div>
+        </div>
+        <div class="chat muted"><div class="av">#</div><div class="body"><div class="top"><span class="nm">#random <svg class="icon"><use href="#belloff"/></svg></span><span class="cnt">31</span></div><div class="prev">gif gif gif</div></div></div>
+        <div class="chat"><div class="av">P</div><div class="body"><div class="top"><span class="nm">pgray</span><span class="cnt men">2</span></div><div class="prev">did the push thing land?</div></div></div>
+        <div class="chat muted"><div class="av">B</div><div class="body"><div class="top"><span class="nm">bender <svg class="icon"><use href="#belloff"/></svg></span></div><div class="prev">triaged 3 items</div></div></div>
+      </div>
+      <div class="cap">Swipe left: Read · Mute · Leave (Close for DMs). A full swipe still leaves or closes. On a muted row the middle action reads Unmute.</div>
+    </div>
+    <div class="fig">
+      <div class="phone" style="height: 470px">
+        <div class="status"></div>
+        <div class="ptitle">Chats</div>
+        <div class="chat"><div class="av">#</div><div class="body"><div class="top"><span class="nm">#lounge</span><span class="cnt">4</span></div><div class="prev">alice: anyone up for the meetup?</div></div></div>
+        <div class="chat"><div class="av">#</div><div class="body"><div class="top"><span class="nm">#feedback</span><span class="cnt">12</span></div><div class="prev">bender: filed B55 for the</div></div></div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="sh">#feedback</div>
+          <div class="opt"><svg class="icon"><use href="#read"/></svg>Mark as read</div>
+          <div class="opt"><svg class="icon"><use href="#belloff"/></svg>Mute</div>
+          <div class="opt"><svg class="icon"><use href="#bell"/></svg>Notifications<span class="v">Default ›</span></div>
+          <div class="opt dz"><svg class="icon"><use href="#leave"/></svg>Leave</div>
+        </div>
+      </div>
+      <div class="cap">Long-press sheet. "Notifications" opens the picker on the right.</div>
+    </div>
+    <div class="fig">
+      <div class="phone" style="height: 470px">
+        <div class="status"></div>
+        <div class="pbar"><span class="back">‹ #feedback</span><span class="tt">Notifications</span></div>
+        <div class="pick">
+          <div class="o"><span class="ck">✓</span><div>Default<small>Every message, from Settings</small></div></div>
+          <div class="o"><span class="ck"></span><div>Every message</div></div>
+          <div class="o"><span class="ck"></span><div>Mentions only<small>When someone says your nick</small></div></div>
+          <div class="o"><span class="ck"></span><div>Nothing<small>Unread counts still show</small></div></div>
+          <div class="psec" style="padding-top:18px">Mute</div>
+          <div class="o" style="align-items:center"><div style="flex:1">Mute #feedback<small>Dims it and stops notifications except mentions</small></div><div class="sw"></div></div>
+          <div class="note">Applies on all your devices.</div>
+        </div>
+      </div>
+      <div class="cap">The same page opens from the channel details sheet (tap the header). For a DM it shows only the Mute switch.</div>
+    </div>
+  </div>
+
+  <h2>What "every message" looks like</h2>
+  <p>Notifying on every line of a lively channel turns into a wall. Channel chatter therefore stacks: one notification per conversation, replaced as new lines arrive, that sounds only on the first line after a quiet spell. DMs and mentions always get their own notification and sound.</p>
+  <div class="stage">
+    <div class="nstack">
+      <div class="notif"><div class="h"><span>weblounge · #lounge</span><span>now</span></div><b>#lounge · 5 new messages</b>alice: anyone up for the meetup?</div>
+      <div class="notif"><div class="h"><span>weblounge · pgray</span><span>2m</span></div><b>pgray</b>did the push thing land?</div>
+      <div class="notif"><div class="h"><span>weblounge · #weblounge</span><span>4m</span></div><b>dana in #weblounge</b>luiz: the bell looks great</div>
+    </div>
+    <div class="cap" style="max-width: 340px">Replacing a notification works in browsers and the native iOS app. Whether the iPhone home-screen web app can update one silently needs a check on a real device; if it can't, every channel line there plays a sound, and mute becomes the answer.</div>
+  </div>
+
+  <h2>Where it works</h2>
+  <div class="tablebox"><table>
+    <tr><th>Where</th><th>While open</th><th>While closed</th><th>Note</th></tr>
+    <tr><td>iPhone: TestFlight app</td><td class="y">yes</td><td class="y">yes</td><td>APNs through the relay.</td></tr>
+    <tr><td>iPhone: home-screen web app</td><td class="y">yes</td><td class="y">yes</td><td>Web Push through the relay.</td></tr>
+    <tr><td>Android: home-screen web app</td><td class="y">yes</td><td class="y">yes</td><td>Web Push.</td></tr>
+    <tr><td>Android APK</td><td class="n">—</td><td class="n">—</td><td>There is no APK yet. A native Android app needs FCM in the relay (F18). Until then, point Android people at the web app.</td></tr>
+    <tr><td>Mac app</td><td class="y">yes</td><td class="n">no</td><td>No push when the app is quit (F41). It can stay running in the menu bar.</td></tr>
+    <tr><td>Desktop browser tab</td><td class="y">yes</td><td class="y">yes, while the browser runs</td><td>Web Push.</td></tr>
+    <tr><td>Libera, OFTC and other networks</td><td class="y">yes</td><td class="n">only via their own webpush server</td><td>Rules apply in the app; their servers don't know them.</td></tr>
+  </table></div>
+
+  <h2>Decisions for you</h2>
+  <p>Each has a recommendation. Reply with the IDs you want changed; silence means the recommendation.</p>
+  <div class="dec">
+    <div class="d"><div class="q"><span class="id">N1</span>Store choices in Ergo metadata; patch Ergo to keep that key private and decide pushes with it</div>
+      <p><span class="rec">Recommended</span>It's the only way a closed phone gets every message and respects mutes, and it keeps all your devices in agreement for free.</p>
+      <p class="alt">Without it: "every message" and mutes only work while weblounge is open; closed phones keep getting DMs and mentions only.</p></div>
+    <div class="d"><div class="q"><span class="id">N2</span>Existing accounts switch to Every message when this ships</div>
+      <p><span class="rec">Recommended</span>It's the point of the comeback. The ping to people says so and tells them where Mute is.</p>
+      <p class="alt">Alternative: keep current users on Mentions &amp; DMs and use Every message only for new accounts.</p></div>
+    <div class="d"><div class="q"><span class="id">N3</span>Other networks (Libera and so on) default to Mentions &amp; DMs</div>
+      <p><span class="rec">Recommended</span>Big public channels on Every message would be unusable. weblounge.org alone defaults to Every message.</p></div>
+    <div class="d"><div class="q"><span class="id">N4</span>Mute still lets mentions through</div>
+      <p><span class="rec">Recommended</span>As in Slack and Discord. "Nothing" is there for a channel that should never notify.</p></div>
+    <div class="d"><div class="q"><span class="id">N5</span>The app icon badge counts what would notify</div>
+      <p><span class="rec">Recommended</span>With the default, that's every unread message outside muted conversations. Today it counts only DMs and mentions, which would disagree with the notifications people now get.</p></div>
+    <div class="d"><div class="q"><span class="id">N6</span>Swipe on the phone becomes Read · Mute · Leave</div>
+      <p><span class="rec">Recommended</span>Mute is the action people need most once everything notifies.</p></div>
+    <div class="d"><div class="q"><span class="id">N7</span>For the comeback, ship levels, mute and stacking; later, timed mutes, keywords, bots and "pause all"</div>
+      <p><span class="rec">Recommended</span>Bots notify like anyone else until the bots switch lands. Phones' own Focus/Do Not Disturb covers "pause all" for now.</p></div>
+  </div>
+
+  <h2>Build order</h2>
+  <ol class="build">
+    <li>Ergo patch: an owner-only metadata key holding levels, overrides and mutes, read by the push path; nick mentions. <span>The client reads and writes the key with papo's existing metadata support, so no new command. The relay's limits need no change: our own Ergo is exempt from the per-server limit, and the per-device limit (5/s, burst 100) is ample.</span></li>
+    <li>Engine: one rule function shared by unread counts, the app badge, page notifications and the push display, fed by the server's copy (or a device copy on other networks).</li>
+    <li>Settings → Notifications: the level control and Exceptions.</li>
+    <li>Desktop: context menu items, sidebar look for muted rows, the header bell, <code>/mute</code>, <code>/unmute</code>, <code>/notify</code>.</li>
+    <li>Phone: swipe Mute, long-press sheet, the Notifications picker in channel details.</li>
+    <li>Stacking channel notifications per conversation, with a device check on the iPhone web app.</li>
+  </ol>
+  <p>Each step ships with a Playwright journey against the local Ergo, and the design doc (<code>docs/design/41-notification-rules.md</code>) gets written from your answers.</p>
+</div>
