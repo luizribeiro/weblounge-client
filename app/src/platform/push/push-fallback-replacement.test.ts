@@ -55,6 +55,57 @@ describe("push fallback replacement", () => {
     ]);
   });
 
+  it("keeps a chatter replacement's conversation, not its stream's tag", async () => {
+    const shown: NotificationPresentation[] = [];
+    const fallback = deadlineFallbackNotification(
+      genericNotification("Lounge", "chatter"),
+      "chatter",
+    );
+    const chatter = detailedNotification("Lounge/#lounge", "lunch anyone?");
+
+    await replaceDeadlineFallback(
+      fallback,
+      {
+        ...chatter,
+        options: { ...chatter.options, tag: "Lounge/#lounge chatter" },
+      },
+      async (presentation) => {
+        shown.push(presentation);
+      },
+    );
+
+    expect(shown[0]?.options.data).toMatchObject({
+      conversationTag: "Lounge/#lounge",
+      fallbackId: "chatter",
+    });
+  });
+
+  it("replaces a fallback that already alerted without alerting again", async () => {
+    const shown: NotificationPresentation[] = [];
+    const fallback = deadlineFallbackNotification(
+      genericNotification("Lounge", "mention"),
+      "mention",
+    );
+    const mention = detailedNotification("Lounge/#lounge", "you in?");
+
+    await replaceDeadlineFallback(
+      fallback,
+      {
+        ...mention,
+        options: { ...mention.options, silent: false, renotify: true },
+      },
+      async (presentation) => {
+        shown.push(presentation);
+      },
+    );
+
+    expect(shown[0]?.options).toMatchObject({
+      tag: "weblounge-fallback/mention",
+      silent: true,
+    });
+    expect(shown[0]?.options).not.toHaveProperty("renotify");
+  });
+
   it("releases the commit chain after a deadline fallback is dismissed", async () => {
     vi.useFakeTimers();
     const preparation = deferred<void>();
