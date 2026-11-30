@@ -156,10 +156,11 @@ Names contain neither space nor comma, so neither needs escaping.
 ## Ergo changes
 
 Two patches, each a branch of `luizribeiro/ergo` off v2.19.1, exported to `~/weblounge/pkgs/` by
-`scripts/export-ergo-patches` like the five in `pkgs/ergochat.nix`, and each meant to be offered
-upstream. `notify-rules` stacks on `private-metadata`, because its config check reads patch 1's
-prefix list. This repo's test Ergo fetches the fork commits (below). The nick-highlight change is not needed (see
-`mentions_self`); it stays only as the upstream candidate branch `push-nick-highlight`.
+`scripts/export-ergo-patches` like the others in `pkgs/ergochat.nix`, and each kept on the fork; not
+offered upstream yet. `notify-rules` stacks on `private-metadata`, because its config check reads
+patch 1's prefix list. This repo's test Ergo fetches the fork commits (below). The nick-highlight
+change is not needed (see `mentions_self`); it stays only as the branch `push-nick-highlight`, kept
+on the fork as a candidate.
 
 ### Patch 1: owner-only metadata keys
 
