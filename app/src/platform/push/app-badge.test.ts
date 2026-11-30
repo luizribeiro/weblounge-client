@@ -9,19 +9,31 @@ import {
   syncAppPushState,
 } from "./app-badge";
 
-it("counts unread direct messages once plus channel mentions", () => {
+it("counts what would notify: direct messages, mentions and chatter on Every", () => {
   expect(
     appBadgeCount([
-      buffer({ kind: "direct", unread: 4, mentions: 4 }),
-      buffer({ kind: "channel", unread: 12, mentions: 2 }),
+      buffer({ kind: "direct", unread: 4, mentions: 4, notifying: 4 }),
+      buffer({ kind: "channel", unread: 12, mentions: 2, notifying: 2 }),
+      buffer({ kind: "channel", unread: 5, mentions: 1, notifying: 5 }),
       buffer({ kind: "server", unread: 3, mentions: 0 }),
     ]),
-  ).toBe(6);
+  ).toBe(11);
+});
+
+it("leaves out what doesn't notify, such as a muted conversation's chatter", () => {
+  expect(
+    appBadgeCount([
+      buffer({ kind: "direct", unread: 2, mentions: 0, quiet: true }),
+      buffer({ kind: "channel", unread: 7, mentions: 1, notifying: 1 }),
+    ]),
+  ).toBe(1);
 });
 
 it("counts only known direct messages across a transcript gap", () => {
   expect(
-    appBadgeCount([buffer({ kind: "direct", unread: 100, mentions: 2 })]),
+    appBadgeCount([
+      buffer({ kind: "direct", unread: 100, mentions: 2, notifying: 2 }),
+    ]),
   ).toBe(2);
 });
 
@@ -35,6 +47,7 @@ it("maps engine counters to the notification tags shared with the worker", () =>
           title: "Alice",
           unread: 3,
           mentions: 3,
+          notifying: 3,
         }),
         buffer({
           kind: "channel",
@@ -42,6 +55,7 @@ it("maps engine counters to the notification tags shared with the worker", () =>
           title: "#Lounge",
           unread: 9,
           mentions: 2,
+          notifying: 9,
         }),
         buffer({ kind: "server", unread: 0, mentions: 0 }),
       ],
@@ -49,7 +63,7 @@ it("maps engine counters to the notification tags shared with the worker", () =>
     ),
   ).toEqual([
     { tag: "Lounge/alice", count: 3 },
-    { tag: "Lounge/#lounge", count: 2 },
+    { tag: "Lounge/#lounge", count: 9 },
   ]);
 });
 
@@ -63,6 +77,7 @@ it("stores only known direct messages across a transcript gap", () => {
           title: "Alice",
           unread: 100,
           mentions: 2,
+          notifying: 2,
         }),
       ],
       new Map([[4, "Lounge"]]),
@@ -131,7 +146,10 @@ it("closes only notifications at or before the engine read marker", async () => 
 function buffer(
   projection: Pick<BufferProjection, "unread" | "mentions"> &
     Partial<
-      Pick<BufferProjection, "kind" | "network_id" | "title" | "read_at_ms">
+      Pick<
+        BufferProjection,
+        "kind" | "network_id" | "title" | "read_at_ms" | "notifying" | "quiet"
+      >
     >,
 ): BufferProjection {
   return {
@@ -184,12 +202,13 @@ it("writes the counts, then sets the badge through the host's notification cente
     title: "Mel",
     unread: 2,
     mentions: 2,
+    notifying: 2,
   });
   const labels = new Map([[1, "Lounge"]]);
 
   await syncAppPushState([unread], labels, center);
   await syncAppPushState(
-    [{ ...unread, unread: 0, mentions: 0 }],
+    [{ ...unread, unread: 0, mentions: 0, notifying: 0 }],
     labels,
     center,
   );

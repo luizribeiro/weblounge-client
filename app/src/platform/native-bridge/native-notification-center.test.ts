@@ -66,7 +66,7 @@ describe("native notification center", () => {
     ]);
 
     await syncAppPushState(
-      [{ ...mel, unread: 1, mentions: 1 }],
+      [{ ...mel, unread: 1, mentions: 1, notifying: 1 }],
       new Map([[1, "Lounge"]]),
       nativeNotificationCenter(bridge),
     );

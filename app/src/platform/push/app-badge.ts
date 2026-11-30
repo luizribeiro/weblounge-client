@@ -64,9 +64,9 @@ export function conversationNotificationCounts(
   });
 }
 
+/** What would notify, by the engine's rules (design 41 N5); exact across transcript gaps. */
 function knownNotificationCount(buffer: BufferProjection): number {
-  // Direct-message mention facts include every unread peer message and stay exact across gaps.
-  return buffer.kind === "server" ? 0 : buffer.mentions;
+  return buffer.kind === "server" ? 0 : (buffer.notifying ?? 0);
 }
 
 export async function syncAppBadge(
