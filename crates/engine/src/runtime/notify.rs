@@ -14,7 +14,10 @@ use crate::{
     storage::KvBackend,
 };
 
+mod command;
 mod server_key;
+
+pub(super) use command::run as run_command;
 
 /// What a papo event means for the network's rules.
 pub(super) enum RulesEvent {

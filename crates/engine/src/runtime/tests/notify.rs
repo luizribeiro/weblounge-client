@@ -1,5 +1,7 @@
 use weblounge_notify_rules::KeyWrite;
 
+mod commands;
+
 use super::{Runtime, attach_shell, harness, lock, process_event, register_connection, wire};
 use crate::test_events::NextEvent;
 use crate::{

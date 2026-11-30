@@ -1073,6 +1073,9 @@ impl Runtime {
             ],
             Ok(Command::Version {}) => self.show_version(id, buffer_id),
             Ok(Command::File {}) => rejected_command(id, EngineMessageKey::ComposerFileNeedsPicker),
+            Ok(command @ (Command::Mute { .. } | Command::Unmute { .. })) => {
+                notify::run_command(&self.state, &self.outbound, id, buffer_id, command)
+            }
             Ok(Command::Identify { password }) => self.identify(id, &password.0),
             Err(error) => rejected_command(id, error.message_key()),
         }
@@ -2734,6 +2737,8 @@ fn server_command(command: &Command) -> bool {
             | Command::Help { .. }
             | Command::Version { .. }
             | Command::File { .. }
+            | Command::Mute { .. }
+            | Command::Unmute { .. }
             | Command::Quit { .. }
     )
 }

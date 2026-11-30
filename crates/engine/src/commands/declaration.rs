@@ -154,6 +154,16 @@ pub(crate) enum Command {
     )]
     File {},
     #[command(
+        name = "mute", aliases = [], usage = "cmd.mute.usage",
+        description = "cmd.mute.description", surfaces = ["Slash"]
+    )]
+    Mute { conversation: Option<Target> },
+    #[command(
+        name = "unmute", aliases = [], usage = "cmd.unmute.usage",
+        description = "cmd.unmute.description", surfaces = ["Slash"]
+    )]
+    Unmute { conversation: Option<Target> },
+    #[command(
         name = "identify", aliases = ["id"], usage = "cmd.identify.usage",
         description = "cmd.identify.description", surfaces = ["Slash"], secret
     )]
@@ -185,7 +195,7 @@ mod tests {
             .expect("join exists");
         assert_eq!(join.aliases, ["j"]);
         assert_eq!(join.arguments[0].kind, CommandArgumentKind::ChannelList);
-        assert_eq!(specs.len(), 26);
+        assert_eq!(specs.len(), 28);
         assert!(
             specs
                 .iter()

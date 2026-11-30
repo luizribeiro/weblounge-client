@@ -69,6 +69,7 @@ engine_message_keys! {
     NickNotFound => "engine.nick_not_found",
     NickNotInChannel => "engine.nick_not_in_channel",
     NotInChannel => "engine.not_in_channel",
+    NotifyConversationNotOpen => "engine.notify_conversation_not_open",
     NotifyConversationRequired => "engine.notify_conversation_required",
     NotifyDirectLevel => "engine.notify_direct_level",
     NotifyRulesFull => "engine.notify_rules_full",

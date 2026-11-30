@@ -68,6 +68,8 @@ export const messages = {
   "cmd.mode.usage": "/mode [channel] [modes]",
   "cmd.msg.description": "Send a private message",
   "cmd.msg.usage": "/msg <target> <text>",
+  "cmd.mute.description": "Stop notifications from a conversation",
+  "cmd.mute.usage": "/mute [conversation]",
   "cmd.nick.description": "Change your nickname",
   "cmd.nick.usage": "/nick <nick>",
   "cmd.notice.description": "Send a notice",
@@ -92,6 +94,8 @@ export const messages = {
   "cmd.topic.usage": "/topic [channel] [text]",
   "cmd.unban.description": "Lift a ban on a nick or mask",
   "cmd.unban.usage": "/unban <nick>",
+  "cmd.unmute.description": "Notify me about this conversation again",
+  "cmd.unmute.usage": "/unmute [conversation]",
   "cmd.version.description": "Show this app build",
   "cmd.version.usage": "/version",
   "cmd.voice.description": "Let someone talk in a moderated channel",
@@ -230,6 +234,8 @@ export const messages = {
   "engine.nick_not_found": "{nick} isn't on this network.",
   "engine.nick_not_in_channel": "{nick} isn't in {target}.",
   "engine.not_in_channel": "You're not in {target}.",
+  "engine.notify_conversation_not_open":
+    "Open that conversation first, then change its notifications.",
   "engine.notify_conversation_required":
     "Only channels and direct messages can be muted.",
   "engine.notify_direct_level": "Direct messages only have Mute.",

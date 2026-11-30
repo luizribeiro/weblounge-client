@@ -34,6 +34,7 @@ export const ENGINE_MESSAGE_KEYS = [
   "engine.nick_not_found",
   "engine.nick_not_in_channel",
   "engine.not_in_channel",
+  "engine.notify_conversation_not_open",
   "engine.notify_conversation_required",
   "engine.notify_direct_level",
   "engine.notify_rules_full",
