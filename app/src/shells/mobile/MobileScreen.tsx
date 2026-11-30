@@ -33,6 +33,7 @@ import { MobileNotifyPicker } from "./MobileNotifyPicker";
 import styles from "./MobileShell.module.css";
 import type { ChatFilter } from "./mobile-chats";
 import type { MobileScreen as Screen } from "./mobile-navigation";
+import type { NotifyTarget } from "./notify-picker";
 import {
   type PushMotion,
   pushOffset,
@@ -117,6 +118,7 @@ interface MobileScreenProps extends MobileShellData {
   readonly onScroll: (scrollTop: number) => void;
   readonly onMotionEnd: () => void;
   readonly onOpenSettings?: ((page: MobileSettingsPage) => void) | undefined;
+  readonly onOpenNotifications?: ((target: NotifyTarget) => void) | undefined;
 }
 
 export function MobileScreen(props: MobileScreenProps) {
@@ -212,6 +214,13 @@ export function MobileScreen(props: MobileScreenProps) {
           onBack={props.onBack}
           onChange={(change) => props.onChangeSetting?.(change)}
           onOpenPage={(page) => props.onOpenSettings?.(page)}
+          onOpenNotifyException={(row) =>
+            props.onOpenNotifications?.({
+              kind: "exception",
+              networkId: row.networkId,
+              conversation: row.exception.conversation,
+            })
+          }
           page={props.screen.page}
           notifications={props.notificationSwitch}
           notify={props.notifySettings}

@@ -803,6 +803,7 @@ export function MobileShell(props: MobileShellProps) {
             onOpenSettings={
               props.onChangeSetting === undefined ? undefined : openSettings
             }
+            onOpenNotifications={openNotifications}
             settings={props.settings}
             onChangeSetting={props.onChangeSetting}
             notificationSwitch={props.notificationSwitch}

@@ -17,7 +17,10 @@ export function NotificationsSettings(props: SettingsPageProps) {
         {(notify) => (
           <>
             <NotifyLevelSection notify={notify()} />
-            <NotifyExceptions notify={notify()} />
+            <NotifyExceptions
+              notify={notify()}
+              onOpen={props.onOpenNotifyException}
+            />
           </>
         )}
       </Show>

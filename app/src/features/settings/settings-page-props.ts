@@ -1,6 +1,6 @@
 import type { AppSettings } from "../../engine/generated/AppSettings";
 import type { SettingChange } from "../../engine/generated/SettingChange";
-import type { NotifySettings } from "./notify-settings";
+import type { NotifyExceptionRow, NotifySettings } from "./notify-settings";
 import type { NotificationSwitch } from "./push-settings";
 
 /** The member's weblounge account, where the app signed in through the members' site. */
@@ -19,6 +19,10 @@ export interface SettingsPageProps {
   readonly notify?: NotifySettings | undefined;
   /** Undefined where the app didn't sign in to a weblounge account. */
   readonly account?: AccountControls | undefined;
+  /** The phone opens an exception's conversation page; elsewhere a row offers Reset. */
+  readonly onOpenNotifyException?:
+    | ((row: NotifyExceptionRow) => void)
+    | undefined;
 }
 
 /** What this host offers beyond the settings themselves; it decides which sections show. */
