@@ -84,6 +84,7 @@ mod tests {
                 "allow-close-notification",
                 "core:window:allow-start-dragging",
                 "core:window:allow-internal-toggle-maximize",
+                "core:window:allow-hide",
                 "core:window:allow-is-fullscreen",
                 "core:window:allow-set-theme",
                 "core:window:allow-set-background-color",

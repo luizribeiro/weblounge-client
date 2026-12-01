@@ -39,6 +39,18 @@ pub fn show(app: &AppHandle) {
     }
 }
 
+pub fn hide(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+        log_failure("hide the window", window.hide());
+    }
+}
+
+pub fn is_visible(app: &AppHandle) -> bool {
+    app.get_webview_window(MAIN_LABEL)
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false)
+}
+
 pub fn reload(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_LABEL) {
         log_failure("reload the window", window.reload());

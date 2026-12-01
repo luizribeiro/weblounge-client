@@ -8,13 +8,14 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::{
     login_item,
-    page_action::{self, PageAction},
+    page_action::{self, MenuRun, PageAction},
     window,
 };
 
 const RELOAD_ID: &str = "reload";
 const LOGIN_ID: &str = "open-at-login";
 const FULLSCREEN_ID: &str = "toggle-full-screen";
+const CLOSE_WINDOW_ID: &str = "close-window";
 
 pub struct LoginCheck(CheckMenuItem<Wry>);
 
@@ -38,6 +39,13 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         Some("CmdOrCtrl+Shift+F"),
     )?;
     let settings = page_action_item(app, PageAction::OpenSettings)?;
+    let close_window = MenuItem::with_id(
+        app,
+        CLOSE_WINDOW_ID,
+        "Close Window",
+        true,
+        Some("CmdOrCtrl+Shift+W"),
+    )?;
     Menu::with_items(
         app,
         &[
@@ -83,7 +91,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                     &PredefinedMenuItem::separator(app)?,
                     &PredefinedMenuItem::minimize(app, None)?,
                     &PredefinedMenuItem::maximize(app, Some("Zoom"))?,
-                    &PredefinedMenuItem::close_window(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &page_action_item(app, PageAction::CloseConversation)?,
+                    &close_window,
                 ],
             )?,
         ],
@@ -107,6 +117,8 @@ pub fn handle_event(app: &AppHandle, event: &MenuEvent) {
         window::desktop::reload(app);
     } else if event.id() == FULLSCREEN_ID {
         window::desktop::toggle_fullscreen(app);
+    } else if event.id() == CLOSE_WINDOW_ID {
+        window::desktop::hide(app);
     } else if event.id() == LOGIN_ID {
         toggle_login_item(app);
     } else if let Some(action) = PageAction::from_name(event.id().as_ref()) {
@@ -125,7 +137,11 @@ fn page_action_item(app: &AppHandle, action: PageAction) -> tauri::Result<MenuIt
 }
 
 fn run_in_page(app: &AppHandle, action: PageAction) {
-    window::desktop::show(app);
+    match action.menu_run(window::desktop::is_visible(app)) {
+        MenuRun::Skip => return,
+        MenuRun::ShowWindowThenRun => window::desktop::show(app),
+        MenuRun::Run => {}
+    }
     window::eval_in_page(app, &page_action::dispatch_script(action));
 }
 
@@ -148,7 +164,7 @@ mod tests {
 
     #[test]
     fn every_menu_item_id_is_distinct() {
-        let ids: Vec<&str> = [RELOAD_ID, LOGIN_ID, FULLSCREEN_ID]
+        let ids: Vec<&str> = [RELOAD_ID, LOGIN_ID, FULLSCREEN_ID, CLOSE_WINDOW_ID]
             .into_iter()
             .chain(PageAction::ALL.map(PageAction::name))
             .collect();
