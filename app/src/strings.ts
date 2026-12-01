@@ -448,7 +448,6 @@ export const messages = {
   "notify.level.nothing": "Nothing",
   "notify.menu_group": "Notify me about",
   "notify.mute": "Mute",
-  "notify.state.muted": "Muted",
   "notify.unmute": "Unmute",
   "settings.about": "About",
   "settings.account": "Account",

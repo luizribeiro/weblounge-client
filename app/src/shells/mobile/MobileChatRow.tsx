@@ -10,11 +10,12 @@ import {
 import { Dynamic } from "solid-js/web";
 import type { BufferProjection } from "../../engine/protocol";
 import { nickColor } from "../../features/conversation/nick-color";
+import { NotifyStateIcon } from "../../features/notifications/NotifyStateIcon";
+import { notifyMark } from "../../features/notifications/notify-presentation";
 import { unreadBadge } from "../../features/unread/unread-badge";
 import { claimHorizontalTouchMove } from "../../platform/touch-move-lock";
 import { type MessageKey, t } from "../../strings";
 import { formatTime } from "../../ui/format-time";
-import { AtIcon } from "../../ui/icons/AtIcon";
 import { BellIcon } from "../../ui/icons/BellIcon";
 import { BellOffIcon } from "../../ui/icons/BellOffIcon";
 import { CloseIcon } from "../../ui/icons/CloseIcon";
@@ -30,7 +31,7 @@ import {
 } from "../../ui/release-velocity";
 import { type ChatSwipeAction, chatSwipeActions } from "./chat-actions";
 import styles from "./MobileChatRow.module.css";
-import { chatRowLabel, rowNotifyMark } from "./mobile-notify";
+import { chatRowLabel } from "./mobile-notify";
 import {
   beginMobileRowSwipe,
   cancelledMobileRowSwipe,
@@ -124,7 +125,7 @@ export function MobileChatRow(props: MobileChatRowProps) {
   });
 
   const badge = () => unreadBadge(props.buffer);
-  const mark = () => rowNotifyMark(props.buffer);
+  const mark = () => notifyMark(props.buffer);
   const message = () => props.buffer.last_message;
   const activityTime = () =>
     props.buffer.last_activity_ms ??
@@ -285,13 +286,7 @@ export function MobileChatRow(props: MobileChatRowProps) {
           <span class={styles.heading}>
             <Line class={styles.title}>{props.buffer.title}</Line>
             <Show when={mark()} keyed>
-              {(shown) =>
-                shown === "muted" ? (
-                  <BellOffIcon class={styles.mark} />
-                ) : (
-                  <AtIcon class={styles.mark} />
-                )
-              }
+              {(shown) => <NotifyStateIcon class={styles.mark} state={shown} />}
             </Show>
             {props.networkLabel !== undefined && (
               <Line class={styles.network}>{props.networkLabel}</Line>
