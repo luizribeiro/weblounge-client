@@ -959,6 +959,20 @@ impl Runtime {
             |running| running.client.snapshot().isupport().chantypes().to_owned(),
         );
         let parsed = commands::parse_with_registry(commands::registry(), input, &chantypes);
+        let typed_name = commands::explicit_command_name(input);
+        self.submit_command(id, buffer_id, parsed, typed_name, reply_to)
+    }
+
+    /// Runs a command as typed input runs it; `typed_name`, the name the user typed, is
+    /// remembered for completion.
+    fn submit_command(
+        &self,
+        id: String,
+        buffer_id: BufferId,
+        parsed: Result<Command, commands::InputError>,
+        typed_name: Option<String>,
+        reply_to: Option<MessageId>,
+    ) -> Vec<EngineToUi> {
         let projected_join = match &parsed {
             Ok(Command::Join { channels, .. }) => self.projected_channels(&channels.0),
             _ => None,
@@ -967,7 +981,7 @@ impl Runtime {
             .as_ref()
             .filter(|channels| channels.iter().all(|(_, focusable)| *focusable))
         {
-            if let Some(name) = commands::explicit_command_name(input)
+            if let Some(name) = typed_name
                 && let Some(running) = lock(&self.state).network.as_mut()
             {
                 running.model.remember_command(name);
@@ -984,7 +998,7 @@ impl Runtime {
             return rejected_command(id, EngineMessageKey::Offline);
         }
         if parsed.is_ok()
-            && let Some(name) = commands::explicit_command_name(input)
+            && let Some(name) = typed_name
             && let Some(running) = lock(&self.state).network.as_mut()
         {
             running.model.remember_command(name);
