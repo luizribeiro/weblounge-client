@@ -1,6 +1,42 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { expect, it, vi } from "vitest";
+import { installPlatformEnvironment } from "../../platform/environment";
 import { InlineConfirmation } from "./InlineConfirmation";
+
+function renderSignOut() {
+  render(() => (
+    <InlineConfirmation
+      action="Sign out"
+      label="Sign out"
+      message="Sign out of weblounge on this device?"
+      onCancel={() => {}}
+      onConfirm={() => {}}
+    />
+  ));
+  return screen.getByRole("button", { name: "Sign out" });
+}
+
+it("opens with focus on its action so Enter accepts it, but not a held Enter", () => {
+  const action = renderSignOut();
+
+  expect(action).toHaveFocus();
+  expect(fireEvent.keyDown(action, { key: "Enter", repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(action, { key: "Enter" })).toBe(true);
+});
+
+it("leaves focus in the composer on touch", () => {
+  const touch = installPlatformEnvironment(document.body, window, {
+    target: "tauri-mobile",
+  });
+  const composer = document.createElement("textarea");
+  document.body.append(composer);
+  composer.focus();
+
+  renderSignOut();
+
+  expect(composer).toHaveFocus();
+  touch.dispose();
+});
 
 it("cancels on Escape without letting the surface around it close too", () => {
   const onCancel = vi.fn();

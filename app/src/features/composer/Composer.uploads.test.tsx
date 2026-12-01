@@ -136,6 +136,28 @@ it("uploads on Enter, shows progress and busy Send, then sends caption and URL",
   expect((input as HTMLTextAreaElement).value).toBe("");
 });
 
+it("asks with focus on Replace while uploading, then returns to the composer", async () => {
+  const uploads = new ControlledUploads();
+  const { input } = renderComposer(uploads);
+  await pasteImage(input);
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(uploads.calls).toHaveLength(1));
+
+  for (const answer of ["Escape", "Replace"] as const) {
+    await pasteImage(input);
+    const replace = screen.getByRole("button", { name: "Replace" });
+    await waitFor(() => expect(replace).toHaveFocus());
+    if (answer === "Escape") fireEvent.keyDown(replace, { key: "Escape" });
+    else fireEvent.click(replace);
+    expect(
+      screen.queryByRole("alertdialog", {
+        name: "Replace the image being uploaded?",
+      }),
+    ).toBeNull();
+    await waitFor(() => expect(input).toHaveFocus());
+  }
+});
+
 it("shows a failure with Retry and keeps the text", async () => {
   const uploads = new ControlledUploads();
   const { input, onSend } = renderComposer(uploads);

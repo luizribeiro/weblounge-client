@@ -31,8 +31,14 @@ export function UploadOverlays(props: UploadOverlaysProps) {
           action={t("upload.replace_action")}
           label={t("upload.replace")}
           message={t("upload.replace")}
-          onCancel={() => props.attachments.cancelReplacement()}
-          onConfirm={() => props.attachments.confirmReplacement()}
+          onCancel={() => {
+            props.attachments.cancelReplacement();
+            props.onSettled();
+          }}
+          onConfirm={() => {
+            props.attachments.confirmReplacement();
+            props.onSettled();
+          }}
         />
       )}
       <Show when={props.attachments.pendingApproval()}>

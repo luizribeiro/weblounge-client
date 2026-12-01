@@ -93,7 +93,6 @@ export function Composer(props: ComposerProps) {
   const platform = platformEnvironment();
   let wrap: HTMLDivElement | undefined;
   let textarea: HTMLTextAreaElement | undefined;
-  let confirmButton: HTMLButtonElement | undefined;
   let imagePicker: HTMLInputElement | undefined;
   let composing = false;
   let caretScrollFrame: number | undefined;
@@ -344,8 +343,6 @@ export function Composer(props: ComposerProps) {
         (command?.name === "close" && props.bufferKind === "channel"))
     ) {
       setPendingConfirmation(command);
-      if (platform.environment().input !== "touch")
-        queueMicrotask(() => confirmButton?.focus());
       return;
     }
     setPendingConfirmation(undefined);
@@ -634,9 +631,6 @@ export function Composer(props: ComposerProps) {
       {pendingConfirmation() !== undefined && (
         <InlineConfirmation
           action={translate(pendingConfirmation()?.confirmation_action ?? "")}
-          confirmRef={(button) => {
-            confirmButton = button;
-          }}
           label={t("composer.confirm", {
             command: pendingConfirmation()?.name ?? "",
           })}

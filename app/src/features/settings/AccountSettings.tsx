@@ -26,18 +26,11 @@ function AccountRows(props: { readonly account: AccountControls }) {
   const platform = platformEnvironment();
   const [step, setStep] = createSignal<SignOutStep>("idle");
   let signOutButton: HTMLButtonElement | undefined;
-  let confirmButton: HTMLButtonElement | undefined;
-  const focusUnlessTouch = (target: HTMLButtonElement | undefined) => {
-    if (platform.environment().input !== "touch")
-      queueMicrotask(() => target?.focus());
-  };
-  const confirm = () => {
-    setStep("confirming");
-    focusUnlessTouch(confirmButton);
-  };
+  const confirm = () => setStep("confirming");
   const cancel = () => {
     setStep("idle");
-    focusUnlessTouch(signOutButton);
+    if (platform.environment().input !== "touch")
+      queueMicrotask(() => signOutButton?.focus());
   };
   const signOut = () => {
     setStep("signing_out");
@@ -88,9 +81,6 @@ function AccountRows(props: { readonly account: AccountControls }) {
         <div class={styles.confirmation}>
           <InlineConfirmation
             action={t("settings.account.sign_out")}
-            confirmRef={(button) => {
-              confirmButton = button;
-            }}
             label={t("settings.account.sign_out")}
             message={t("settings.account.sign_out.confirm")}
             onCancel={cancel}
