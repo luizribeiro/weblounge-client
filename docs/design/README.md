@@ -35,6 +35,7 @@ Designs 22–40 are not indexed here yet (DC3); see the directory.
 | Subsystem | Document | Primary decision |
 |---|---|---|
 | Notification rules | [41-notification-rules.md](41-notification-rules.md) | Levels, overrides and mutes live in an owner-only Ergo metadata key that the push path reads. |
+| Open a conversation | [42-open-panel.md](42-open-panel.md) | A `+` mode of the ⌘K omnibar finds unjoined channels and people, within a per-keystroke server budget. |
 
 ## Repository and dependency boundaries
 

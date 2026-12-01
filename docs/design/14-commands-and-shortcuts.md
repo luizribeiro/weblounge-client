@@ -152,7 +152,7 @@ and [Discord keyboard navigation](https://discord.com/blog/how-to-navigate-disco
 | `navigation.escape` — close/cancel/focus composer | `Esc` | `Esc` | scope cascade above | both |
 | `navigation.back` / `navigation.forward` | `⌘[` / `⌘]` | `Alt+Left` / `Alt+Right` | `Mod+Alt+[` / `Mod+Alt+]` | Slack / ours web fallback |
 | `search.open` — search current surface | `⌘F` | `Ctrl+F` | same; intentionally replaces find-in-page | both |
-| `buffer.open` — join channel/start DM | `⇧⌘K` | `Ctrl+Shift+K` | macOS: `⇧⌘K`; Linux/Windows: `Ctrl+Alt+K` | Slack / ours web fallback |
+| `buffer.open` — join channel/start DM (design 42) | `⇧⌘K`; Mac app also `⌘T` | `Ctrl+Shift+K` | macOS: `⇧⌘K`; Linux/Windows: `Ctrl+Alt+K` | Slack / ours web fallback |
 | `buffer.previous` / `buffer.next` | `⌥Up` / `⌥Down`, never in text; also `⌃⇧Tab` / `⌃Tab` and `⇧⌘[` / `⇧⌘]`, even from the composer | `Alt+Up` / `Alt+Down`, never in text; also `Ctrl+Shift+Tab` / `Ctrl+Tab` | `⌥Up` / `⌥Down` (`Alt+Up` / `Alt+Down`) only; never in text | both / browser tabs |
 | `buffer.previous-unread` / `buffer.next-unread` | `⌥⇧Up` / `⌥⇧Down` | `Alt+Shift+Up` / `Alt+Shift+Down` | same; never in text | both |
 | `buffer.jump-important` | `⌥A` | `Alt+A` | same; physical `KeyA`, never in text | irssi / ours |
@@ -258,6 +258,10 @@ optional group, and rank fuzzy matches with recently run actions. Running an act
 overlay. Runtime engine commands with required arguments stay absent until the registry can prompt
 for their typed arguments.
 
+Typing `+` first enters the open-a-conversation mode in the same way: channels you haven't joined
+and people to message, with the server lookups budgeted in design 42. `buffer.open` opens the
+omnibar with `+` typed, and buffer mode falls through to those rows when nothing open matches.
+
 ### Omnibar rows
 
 Switcher and palette rows share one grid (option C of the omnibar column audit, agreed by Luiz
@@ -269,6 +273,7 @@ so no column can go ragged.
 |---|---|---|---|
 | Channel, DM, bot | the sidebar's prefix: `#` (or the channel's own sign), presence dot, bot icon | network label, only when more than one network is configured | unread or mention badge |
 | Palette action | `>` | group, hidden for the default “Commands” group | the first active binding, as keycaps |
+| Open mode (design 42) | `#`, presence dot, bot icon | a listed channel's topic | a listed channel's user count |
 
 - The leading column renders with the sidebar row's prefix component, so a DM reads the same in
   both places; a DM with no known presence has an empty leading cell. Names with unread messages

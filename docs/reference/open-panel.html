@@ -1,0 +1,287 @@
+<title>weblounge Open Conversation</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; the mockup is a working copy of the app's omnibar over a dimmed app window. Colours follow the app's Lounge theme. */
+:root {
+  --page: #efe8d8; --fg: #1f2a22; --muted: #6b7166; --line: #d3cfc1;
+  --win: #f3f0e8; --side: #e8ebe3; --dialog: #f6f3ec; --sel: #bfdba8; --sel-fg: #1f2a22;
+  --accent: #4c6b45; --online: #4f8a4a; --away: #a8a08c; --cap: #ebe7dc; --scrim: rgba(40,40,30,0.28);
+  --rec-bg: #dfe6d3; --rec: #3f6b4a; --warn: #8a5a1a;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --page: #131c17; --fg: #e9e6dc; --muted: #9aa094; --line: #2f3a33;
+  --win: #18211c; --side: #1c2620; --dialog: #1e2822; --sel: #34472f; --sel-fg: #eef0e6;
+  --accent: #b9d99a; --online: #8cc47f; --away: #7c8276; --cap: #26312a; --scrim: rgba(0,0,0,0.45);
+  --rec-bg: #23362a; --rec: #9cc7a4; --warn: #e0b36a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --page: #131c17; --fg: #e9e6dc; --muted: #9aa094; --line: #2f3a33;
+  --win: #18211c; --side: #1c2620; --dialog: #1e2822; --sel: #34472f; --sel-fg: #eef0e6;
+  --accent: #b9d99a; --online: #8cc47f; --away: #7c8276; --cap: #26312a; --scrim: rgba(0,0,0,0.45);
+  --rec-bg: #23362a; --rec: #9cc7a4; --warn: #e0b36a; color-scheme: dark }
+
+body { background: var(--page); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 60rem; margin: 0 auto; padding-block: 40px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 1.25rem; letter-spacing: -0.01em; margin: 48px 0 8px; text-wrap: balance; }
+p { margin: 0 0 12px; max-width: 42rem; }
+.lede { color: var(--muted); font-size: 1.05rem; max-width: 44rem; }
+.kicker { font-family: var(--mono); font-size: 12px; color: var(--accent); margin-bottom: 10px; }
+code, kbd { font-family: var(--mono); font-size: 0.85em; }
+code { background: var(--cap); padding: 1px 5px; border-radius: 3px; }
+kbd { display: inline-block; min-width: 1.4em; text-align: center; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--cap); line-height: 1.5; }
+
+/* scenario buttons */
+.tries { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 12px; align-items: center; }
+.tries span { font-size: 13px; color: var(--muted); margin-right: 4px; }
+.tries button { font: inherit; font-size: 13px; padding: 5px 11px; border: 1px solid var(--line); background: var(--dialog); color: var(--fg); border-radius: 999px; cursor: pointer; }
+.tries button[aria-pressed="true"] { background: var(--fg); color: var(--page); border-color: var(--fg); }
+.tries button:focus-visible, .row:focus-visible, #q:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* app window */
+.appwin { position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--win); box-shadow: 0 14px 40px rgba(0,0,0,0.12); height: 560px; display: grid; grid-template-columns: 200px 1fr; }
+.side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 8px; font-size: 13px; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 6px 14px; font-weight: 700; }
+.brand i { width: 26px; height: 26px; border-radius: 6px; background: var(--fg); display: inline-block; }
+.grp { font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: 8px 8px 4px; font-weight: 600; }
+.sb { padding: 4px 8px; border-radius: 4px; display: flex; gap: 6px; }
+.sb.on { background: var(--sel); }
+.sb b { color: var(--muted); font-weight: 400; width: 10px; }
+.mainpane { display: flex; flex-direction: column; min-width: 0; }
+.hdr { padding: 10px 16px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); }
+
+/* omnibar */
+.omni { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); background: var(--dialog); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 18px 50px rgba(0,0,0,0.22); display: flex; flex-direction: column; max-height: 470px; }
+.field { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.field svg { width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 2; flex: 0 0 16px; }
+#q { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 15px; outline: none; }
+.esc { font-size: 11px; color: var(--muted); }
+.list { overflow-y: auto; padding: 6px; flex: 1; min-height: 0; }
+.sec { display: flex; justify-content: space-between; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 10px 10px 4px; }
+.sec i { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 5px; cursor: pointer; font-size: 14px; }
+.row.sel { background: var(--sel); color: var(--sel-fg); }
+.row .px { text-align: center; color: var(--muted); font-weight: 500; }
+.row .px .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--online); }
+.row .px .dot.away { background: var(--away); }
+.row .px .dot.off { background: transparent; border: 1.5px solid var(--away); width: 6px; height: 6px; }
+.row .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .nm small { color: var(--muted); margin-left: 8px; font-size: 12.5px; }
+.row.sel .nm small, .row.sel .meta { color: inherit; opacity: 0.75; }
+.row .meta { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { font-size: 11px; border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; margin-left: 6px; color: var(--muted); }
+.bot { font-family: var(--mono); font-size: 9.5px; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 6px; color: var(--muted); }
+.foot { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.foot kbd { font-size: 11px; }
+.toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--fg); color: var(--page); padding: 7px 14px; border-radius: 6px; font-size: 13px; white-space: nowrap; }
+.empty { padding: 24px 12px; color: var(--muted); font-size: 13.5px; text-align: center; }
+mark { background: transparent; color: inherit; font-weight: 700; }
+
+.cap { font-size: 13px; color: var(--muted); margin-top: 10px; max-width: 46rem; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 14px; }
+.notes div { border-top: 2px solid var(--fg); padding-top: 8px; min-width: 0; font-size: 14px; }
+.notes b { display: block; margin-bottom: 3px; }
+.dec { display: grid; gap: 12px; margin-top: 14px; }
+.d { border: 1px solid var(--line); border-radius: 6px; background: var(--dialog); padding: 13px 15px; }
+.d .q { font-weight: 600; margin-bottom: 4px; }
+.d .q span { font-family: var(--mono); color: var(--accent); margin-right: 8px; font-weight: 500; }
+.d p { margin: 3px 0; font-size: 14px; }
+.d .rec { display: inline-block; background: var(--rec-bg); color: var(--rec); border-radius: 3px; padding: 0 7px; font-size: 12px; font-weight: 600; margin-right: 6px; }
+.d .alt { color: var(--muted); font-size: 13.5px; }
+@media (max-width: 640px) { .appwin { grid-template-columns: 1fr; } .side { display: none; } .omni { top: 20px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <div class="kicker">Mockup · 1 Dec 2026 · for Luiz</div>
+  <h1>Open a conversation</h1>
+  <p class="lede">The ⌘K panel, in a mode for things you haven't opened yet: channels on the network you haven't joined, and people to message. <kbd>⌘T</kbd> in the Mac app and <kbd>⇧⌘K</kbd> everywhere open it, and typing <kbd>+</kbd> in ⌘K switches to it, the way <kbd>&gt;</kbd> switches to commands.</p>
+
+  <div class="tries" role="group" aria-label="Try a scenario">
+    <span>Try:</span>
+    <button type="button" data-q="+" aria-pressed="true">Just opened</button>
+    <button type="button" data-q="+ni">Typing “ni”</button>
+    <button type="button" data-q="+carol">A nick you’ve never seen</button>
+    <button type="button" data-q="+#knitting">A channel that doesn’t exist</button>
+    <button type="button" data-q="+lounge">A channel you’re in</button>
+    <button type="button" data-q="+zed">A nick nobody has</button>
+    <button type="button" data-q="carol">⌘K with no match</button>
+  </div>
+
+  <div class="appwin" id="appwin">
+    <div class="side" aria-hidden="true">
+      <div class="brand"><i></i>weblounge</div>
+      <div class="grp">weblounge.org</div>
+      <div class="sb on"><b>#</b>lounge</div>
+      <div class="sb"><b>#</b>weblounge</div>
+      <div class="sb"><b>#</b>feedback</div>
+      <div class="sb"><b>#</b>random</div>
+      <div class="grp">Direct messages</div>
+      <div class="sb"><b>•</b>pgray</div>
+      <div class="sb"><b>•</b>bender</div>
+    </div>
+    <div class="mainpane" aria-hidden="true"><div class="hdr"># lounge</div></div>
+    <div class="scrim"></div>
+    <div class="omni" role="dialog" aria-label="Open a conversation">
+      <div class="field">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="text" autocomplete="off" spellcheck="false" aria-label="Search channels and people" aria-controls="list" value="+">
+        <span class="esc">esc</span>
+      </div>
+      <div class="list" id="list" role="listbox"></div>
+    </div>
+    <div class="toast" id="toast" hidden></div>
+  </div>
+  <p class="cap">Working mockup with example data: type, use the arrow keys and Enter. Rows use today's ⌘K grid: the sidebar's prefix, the name with a muted suffix, and one trailing slot. Here the slot holds a channel's user count. A person you share no channel with appears once the server confirms the nick exists; on weblounge.org that covers every member, since everyone is always connected. A new channel appears only when you start with #.</p>
+
+  <h2>What it lists</h2>
+  <div class="notes">
+    <div><b>Channels</b>Every channel on the network that you haven't joined, from the server's channel list, biggest first, with user count and topic. Channels you're in appear only when you search for them, marked “Joined”, and just open.</div>
+    <div><b>People</b>Your past DMs and everyone in the channels you're in, with presence. Ergo hides people who share no channel with you, so they appear only once you type their nick.</div>
+    <div><b>What you typed</b>“Message carol” for any nick, with presence looked up live. “Join #knitting” for any channel name; if nobody is there yet, you create it.</div>
+    <div><b>Big networks</b>Libera has tens of thousands of channels. There the list asks the server as you type instead of loading everything, and the empty state shows only your past DMs.</div>
+  </div>
+
+  <h2>Decisions for you</h2>
+  <div class="dec">
+    <div class="d"><div class="q"><span>O1</span>Same panel as ⌘K, with a <kbd>+</kbd> mode</div>
+      <p><span class="rec">Recommended</span>One panel to learn. ⌘T and ⇧⌘K open it with <kbd>+</kbd> already typed; deleting the <kbd>+</kbd> goes back to Jump to.</p>
+      <p class="alt">Alternative: a separate dialog with its own look.</p></div>
+    <div class="d"><div class="q"><span>O2</span>Enter on a channel joins it right away</div>
+      <p><span class="rec">Recommended</span>Joining is cheap on IRC and Leave is one click. <kbd>⌘</kbd><kbd>↵</kbd> joins it in the right pane.</p>
+      <p class="alt">Alternative: show a read-only preview first, as Slack does. IRC can't show a channel's history before you join, so the preview would be just the topic.</p></div>
+    <div class="d"><div class="q"><span>O3</span>⌘K shows what you typed as a person and a channel when nothing you have open matches</div>
+      <p><span class="rec">Recommended</span>So typing a new nick in ⌘K still gets you there without knowing about <kbd>+</kbd>.</p></div>
+    <div class="d"><div class="q"><span>O4</span>Phone gets the same list later</div>
+      <p><span class="rec">Recommended</span>A compose button on the chat list opening the same list as a sheet. Not part of this round.</p></div>
+  </div>
+</div>
+
+<script>
+const channels = [
+  { n: "lounge", u: 24, t: "the living room", joined: true },
+  { n: "weblounge", u: 18, t: "the client, the server, the lounge", joined: true },
+  { n: "feedback", u: 14, t: "tell us what broke", joined: true },
+  { n: "random", u: 21, t: "gifs live here", joined: true },
+  { n: "music", u: 15, t: "what's playing right now" },
+  { n: "nix", u: 12, t: "nix, nixos, flakes, despair" },
+  { n: "games", u: 11, t: "board, video, other" },
+  { n: "rust", u: 9, t: "borrow checker support group" },
+  { n: "cooking", u: 8, t: "post the recipe or it didn't happen" },
+  { n: "books", u: 6, t: "currently reading thread" },
+  { n: "photos", u: 5, t: "share what you shot" },
+  { n: "nightowls", u: 3, t: "after midnight" },
+  { n: "ops", u: 4, t: "alerts and deploys" }
+];
+const people = [
+  { n: "pgray", p: "on", why: "Past DM" },
+  { n: "bender", p: "on", why: "Past DM", bot: true },
+  { n: "mika", p: "off", why: "Past DM" },
+  { n: "dana", p: "away", why: "In #lounge" },
+  { n: "alice", p: "on", why: "In #weblounge" },
+  { n: "nico", p: "on", why: "In #lounge" },
+  { n: "iris", p: "on", why: "In #feedback", bot: true },
+  { n: "tomas", p: "away", why: "In #random" }
+];
+const serverNicks = { carol: "away", ruth: "on" };
+const openBuffers = ["#lounge", "#weblounge", "#feedback", "#random", "pgray", "bender"];
+
+const q = document.getElementById("q");
+const list = document.getElementById("list");
+const toast = document.getElementById("toast");
+let rows = [], sel = 0, toastTimer;
+
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function hl(name, term) {
+  if (!term) return esc(name);
+  const i = name.toLowerCase().indexOf(term);
+  if (i < 0) return esc(name);
+  return esc(name.slice(0, i)) + "<mark>" + esc(name.slice(i, i + term.length)) + "</mark>" + esc(name.slice(i + term.length));
+}
+const validNick = s => /^[a-z_\[\]\\^{}|`][a-z0-9_\-\[\]\\^{}|`]{0,29}$/i.test(s);
+const validChan = s => /^[^\s,]{1,49}$/.test(s);
+
+function build() {
+  const raw = q.value;
+  const openMode = raw.startsWith("+");
+  const text = (openMode ? raw.slice(1) : raw).trim();
+  const term = text.replace(/^#/, "").toLowerCase();
+  const wantsChannel = text.startsWith("#");
+  const out = [];
+  if (!openMode) {
+    const hits = openBuffers.filter(b => b.toLowerCase().includes(term));
+    if (hits.length) {
+      hits.forEach(b => out.push({ kind: "open", label: b }));
+    } else if (term) {
+      if (serverNicks[term]) out.push({ kind: "dm-new", label: term });
+      if (wantsChannel && validChan(term)) out.push({ kind: "join-new", label: term });
+    }
+  } else {
+    let ch = channels.filter(c => !term ? !c.joined : (c.n.includes(term) || c.t.toLowerCase().includes(term)));
+    ch.sort((a, b) => (a.n.startsWith(term) === b.n.startsWith(term) ? b.u - a.u : a.n.startsWith(term) ? -1 : 1));
+    let pp = wantsChannel ? [] : people.filter(p => !term || p.n.includes(term));
+    if (!term) pp = pp.slice(0, 5);
+    if (!wantsChannel) pp.forEach(p => out.push({ kind: "person", p }));
+    (term ? ch : ch.slice(0, 7)).forEach(c => out.push({ kind: "chan", c }));
+    if (term && !wantsChannel && serverNicks[term] && !people.some(p => p.n === term)) out.push({ kind: "dm-new", label: term });
+    if (wantsChannel && term && validChan(term) && !channels.some(c => c.n === term)) out.push({ kind: "join-new", label: term });
+  }
+  rows = out;
+  const selectable = out.filter(r => !r.sec);
+  sel = Math.min(sel, Math.max(0, selectable.length - 1));
+  render(term);
+}
+
+function rowHTML(r, term) {
+  switch (r.kind) {
+    case "open": return `<span class="px">${r.label.startsWith("#") ? "#" : '<span class="dot"></span>'}</span><span class="nm">${hl(r.label.replace(/^#/, ""), term)}</span><span class="meta"></span>`;
+    case "person": return `<span class="px"><span class="dot ${r.p.p === "on" ? "" : r.p.p}"></span></span><span class="nm">${hl(r.p.n, term)}${r.p.bot ? '<span class="bot">BOT</span>' : ""}</span><span class="meta"></span>`;
+    case "chan": return `<span class="px">#</span><span class="nm">${hl(r.c.n, term)}<small>${esc(r.c.t)}</small></span><span class="meta">${r.c.joined ? "" : r.c.u}</span>`;
+    case "dm-new": return `<span class="px"><span class="dot ${serverNicks[r.label] === "on" ? "" : serverNicks[r.label]}"></span></span><span class="nm">${esc(r.label)}</span><span class="meta"></span>`;
+    case "join-new": return `<span class="px">#</span><span class="nm">${esc(r.label)}</span><span class="meta"></span>`;
+  }
+}
+
+function render(term) {
+  let i = 0;
+  const html = rows.map(r => {
+    if (r.sec) return `<div class="sec">${esc(r.sec)}<i>${esc(r.note || "")}</i></div>`;
+    const idx = i++;
+    return `<div class="row${idx === sel ? " sel" : ""}" role="option" aria-selected="${idx === sel}" data-i="${idx}">${rowHTML(r, term)}</div>`;
+  }).join("");
+  list.innerHTML = html || `<div class="empty">Nothing matches</div>`;
+  const s = list.querySelector(".row.sel");
+  if (s) s.scrollIntoView({ block: "nearest" });
+}
+
+function act(idx) {
+  const r = rows.filter(x => !x.sec)[idx];
+  if (!r) return;
+  const msg = { open: () => `Opens ${r.label}`, person: () => `Opens a DM with ${r.p.n}`, chan: () => r.c.joined ? `Opens #${r.c.n}` : `Joins #${r.c.n} and opens it`, "dm-new": () => `Opens a DM with ${r.label}`, "join-new": () => `Creates #${r.label} and opens it` }[r.kind]();
+  toast.textContent = msg + " (mockup)";
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 1800);
+}
+
+q.addEventListener("input", () => { sel = 0; build(); syncTries(); });
+q.addEventListener("keydown", e => {
+  const n = rows.filter(r => !r.sec).length;
+  if (e.key === "ArrowDown") { e.preventDefault(); sel = (sel + 1) % Math.max(n, 1); build(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); sel = (sel - 1 + n) % Math.max(n, 1); build(); }
+  else if (e.key === "Enter") { e.preventDefault(); act(sel); }
+  else if (e.key === "Escape") { q.value = "+"; sel = 0; build(); syncTries(); }
+});
+list.addEventListener("mousemove", e => { const r = e.target.closest(".row"); if (r && +r.dataset.i !== sel) { sel = +r.dataset.i; build(); } });
+list.addEventListener("click", e => { const r = e.target.closest(".row"); if (r) act(+r.dataset.i); });
+
+const tries = [...document.querySelectorAll(".tries button")];
+function syncTries() { tries.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.q === q.value))); }
+tries.forEach(b => b.addEventListener("click", () => { q.value = b.dataset.q; sel = 0; build(); syncTries(); }));
+
+build();
+</script>
