@@ -47,9 +47,13 @@ with its own lockfile, so the root workspace and Linux CI never resolve Tauri's 
 - Menu items that act on the page dispatch design 29's allow-listed `weblounge:action` event
   (Settings…, ⌘,, sends `settings.open`); no IPC is added for them.
 - The standard macOS menu: app (About, Settings…, Hide, Quit), Edit (Undo, Redo, Cut, Copy, Paste, Select
-  All, so text editing shortcuts work), View (Reload, Enter Full Screen) and Window.
-- Closing the window hides the app instead of quitting, as macOS chat apps do; ⌘Q quits.
-  Reopening from the dock shows the window again.
+  All, so text editing shortcuts work), View (Reload, Enter Full Screen) and Window (Close
+  Conversation ⌘W, Close Window ⇧⌘W).
+- ⌘W closes the conversation in view (design 14, “Closing the current conversation”, decided
+  2026-12-01): Close Conversation sends `buffer.close`, and the page hides the window itself when
+  nothing is closable, so the remote capability also grants `core:window:allow-hide`.
+- Closing the window (red button, ⇧⌘W) hides the app instead of quitting, as macOS chat apps do;
+  ⌘H hides it too and ⌘Q quits. Reopening from the dock shows the window again.
 
 ## Navigation policy
 
@@ -101,7 +105,7 @@ app's existing suites, and the wrapper gets:
 - Unit tests for the navigation policy, as a pure function from (request kind, URL) to stay,
   open externally or drop.
 - A manual check before reporting done: launch the built app, sign in through the concierge, send
-  a message, open a chat link in the default browser, hide with ⌘W and reopen from the dock, quit
+  a message, open a chat link in the default browser, hide with ⇧⌘W and reopen from the dock, quit
   while hidden and relaunch to a visible window in its saved place, and confirm text editing
   shortcuts.
 
@@ -124,7 +128,7 @@ part on a Linux host, which alone runs the local-Ergo Playwright journeys.
    engine worker keeps its connection while hidden.
 3. **Open at Login.** A checked item in the app menu, off by default, backed by the autostart
    plugin from Rust only (design 23 decision 5). A login launch starts with the window hidden;
-   the Dock icon shows it, as after ⌘W.
+   the Dock icon shows it, as after hiding.
 
 ### Web app, deployed to beta
 
@@ -148,7 +152,7 @@ part on a Linux host, which alone runs the local-Ergo Playwright journeys.
    |---|---|
    | `requestPermission()` | `requestAuthorization` for alert, sound and badge; `permission` follows the result and the current settings at launch. |
    | `new Notification(title, { body, tag })` | Posts a request whose identifier is the tag, so a newer notification for a conversation replaces the older one; without a tag the shim generates one. |
-   | click | The delegate shows and focuses the window (unhiding it after ⌘W) and runs that instance's `onclick` in the page. |
+   | click | The delegate shows and focuses the window (unhiding it after a hide) and runs that instance's `onclick` in the page. |
    | `close()` | Removes the delivered and pending request with that identifier. |
 
    The delegate presents notifications while the app is frontmost, because the page already

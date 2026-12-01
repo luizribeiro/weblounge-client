@@ -168,7 +168,8 @@ and [Discord keyboard navigation](https://discord.com/blog/how-to-navigate-disco
 | `pane.move-left/right/up/down` | `⌥⇧⌘A/D/W/S` | `Ctrl+Alt+Shift+A/D/W/S` | pane mode `Shift+arrows` | ours |
 | `pane.grow` / `pane.shrink` | `⌥⌘P`, then `]` / `[` | `Ctrl+Alt+P`, then `]` / `[` | pane mode `]` / `[`; focused separators also use arrows | ours |
 | `pane.toggle-zoom` | `⇧⌘Return`; pane mode `Z` | `Ctrl+Shift+Enter`; pane mode `Z` | same | ours |
-| `pane.close` | `⌘W`; pane mode `W`/`X` | `Ctrl+W`; pane mode `W`/`X` | pane mode `W`/`X` | ours |
+| `buffer.close` — close the current conversation | `⌘W` (Mac app menu) | `Ctrl+W` | none; the browser owns it | browser tabs |
+| `pane.close` | pane mode `W`/`X`; `⌘W` once split panes land | pane mode `W`/`X`; `Ctrl+W` once split panes land | pane mode `W`/`X` | ours |
 | `sidebar.toggle` | `⇧⌘D` | `Ctrl+Shift+D` | `Mod+Alt+S` | Slack / ours web fallback |
 | `members.toggle` | `⌘.` | `Ctrl+.` | same | Slack right sidebar |
 | `message.page-up` / `message.page-down` | `PgUp` / `PgDn` | `PgUp` / `PgDn` | same, including empty composer | both |
@@ -353,7 +354,7 @@ still change them, so the compatibility matrix is an executable fixture, not a p
 | native pane move `Mod+Alt+Shift+A/D/W/S` | Letter directions avoid GNOME's shifted workspace arrows and graphics-driver rotation arrows. macOS Dock/Hide commands without Shift were checked; AltGraph is never captured. **Verify (manual):** localized desktop-environment shortcuts. |
 | pane-mode arrows, shifted arrows, letters, digits, brackets | These conflict with editing and screen-reader browse keys only inside the explicitly entered, visible mode; unmatched input passes through. **Verify (manual/Playwright):** VoiceOver Quick Nav and NVDA browse/focus modes. |
 | `Mod+Shift+Enter` | No major browser, desktop, or screen-reader reservation was found. **Verify (manual/Playwright):** Safari, VoiceOver, GNOME, and KDE. |
-| native `Mod+W`; pane-mode `W`/`X` | `Mod+W` closes browser tabs/windows and is Tauri-only. Web captures the letters only after the pane prefix; repeat is denied. |
+| native `Mod+W`; pane-mode `W`/`X` | `Mod+W` closes browser tabs/windows and is Tauri-only; see “Closing the current conversation”. Web captures the letters only after the pane prefix; repeat is denied. |
 | native `Mod+Shift+D`; web `Mod+Alt+S` | Slack establishes the native sidebar chord, but browsers use it for bookmark-all-tabs. No major default was found for the web replacement; `Ctrl+Alt` respects AltGraph. **Verify (manual/Playwright):** Safari and desktop environments. |
 | `Mod+.` | Slack establishes this for the right sidebar and no major browser reservation was found. Command-period is also conventional Cancel on macOS. **Verify (manual/Playwright):** Safari/webviews. |
 | `PgUp/PgDn`, `Shift+PgUp`, `End`, scoped arrows/Tab/Enter/Escape/Delete | Browser scrolling, editing, and screen-reader browse modes use these. They run only in the owning widget/mode; real controls retain native semantics. **Verify (manual/Playwright):** NVDA browse/focus behavior. |
@@ -385,6 +386,29 @@ active binding. No component contains shortcut prose. Tooltips append the visual
 set `aria-keyshortcuts` only for a single chord that is active in that context; palette options
 list every active binding of their action.
 
+### Closing the current conversation
+
+Decided by Luiz (2026-12-01). In the Mac app `⌘W` closes the conversation in view, the way it
+closes a browser tab. Browsers own the chord, so the web has no binding; the sidebar's close
+button, its menu and `/close` remain the web's routes.
+
+| In view | `⌘W` |
+|---|---|
+| A DM | Closes at once and offers the 6 s Undo, as the sidebar close does. |
+| A joined channel | Asks with the sidebar's Leave confirm; Cancel returns focus where it was. |
+| A server row, or nothing | Hides the window, as the red button does. |
+| Settings, the switcher or the palette | Closes that overlay, like `Esc`; the conversation stays. |
+
+After a close the conversation on the row below opens (the row above when it was last) and focus
+goes to its composer. The native menu's Close Conversation item carries the accelerator and sends
+`buffer.close` through design 29's `weblounge:action`; the page hides the window itself, through
+the window plugin's `hide`, when nothing is closable. Close Window moves to `⇧⌘W`, as in Safari, and
+`⌘H` still hides the app.
+
+Messages, Slack, Discord and Telegram use `⌘W` to close the window, so that habit closes a DM; the
+Undo and the channel confirm are the guard. When split panes land (PLAN F14), `pane.close` takes
+`⌘W` back while more than one pane is open.
+
 ## Tauri menus and mobile hardware keyboards
 
 The Tauri adapter filters available registry actions for platform `macos|linux|windows`, shell
@@ -392,7 +416,8 @@ The Tauri adapter filters available registry actions for platform `macos|linux|w
 single-chord bindings. Sequences and contextual plain keys are not menu accelerators. A menu event
 dispatches its action ID back through availability resolution; capability/layout updates rebuild
 or disable affected menu items in one batch. macOS uses standard Application/Edit/View/Window/Help
-placement; Close Pane owns `Mod+W`, Settings owns `Command+,`, and ordinary copy/paste stay native.
+placement; Close Conversation owns `Mod+W` until split panes land, Settings owns `Command+,`, and
+ordinary copy/paste stay native.
 
 iPad and Android hardware keyboards first receive DOM bindings in the Tauri webview, with `Mod`
 mapped to Command on iPadOS and Control on Android. UIKit `UIKeyCommand` can mirror stable global
