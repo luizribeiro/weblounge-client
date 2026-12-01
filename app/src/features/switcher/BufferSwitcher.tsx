@@ -38,6 +38,7 @@ import {
 } from "./command-palette-model";
 import { OmnibarRow } from "./OmnibarRow";
 import { OpenRowOption } from "./OpenRowOption";
+import { openRowKey } from "./open-row";
 import type { OpenSearch } from "./open-search";
 
 interface BufferSwitcherProps {
@@ -59,7 +60,7 @@ interface BufferSwitcherProps {
 type OmnibarItem =
   | { readonly kind: "action"; readonly action: ActionEntry }
   | { readonly kind: "buffer"; readonly entry: SwitcherBuffer }
-  | { readonly kind: "open"; readonly row: OpenRow; readonly index: number };
+  | { readonly kind: "open"; readonly row: OpenRow };
 
 interface ModeText {
   readonly close: MessageKey;
@@ -103,7 +104,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
   const [query, setQuery] = createSignal(
     modePrefix(props.initialMode ?? "buffers"),
   );
-  const [selected, setSelected] = createSignal(0);
+  const [selectedId, setSelectedId] = createSignal<string>();
   const mode = createMemo(() => omnibarMode(query()));
   const text = (key: keyof ModeText) => t(modeText[mode()][key]);
   const bufferResults = createMemo(() =>
@@ -135,10 +136,9 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
   const items = createMemo<readonly OmnibarItem[]>(() => [
     ...actionResults().map((action) => ({ kind: "action" as const, action })),
     ...bufferResults().map((entry) => ({ kind: "buffer" as const, entry })),
-    ...(openResults()?.rows ?? []).map((row, index) => ({
+    ...(openResults()?.rows ?? []).map((row) => ({
       kind: "open" as const,
       row,
-      index,
     })),
   ]);
   const looking = () => asking() && openResults()?.pending !== false;
@@ -152,6 +152,12 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
     });
   };
   let restoreInvoker = true;
+  /** The selection follows its row when a lookup reorders the rows, and falls back to the first. */
+  const selected = () =>
+    Math.max(
+      0,
+      items().findIndex((item) => itemId(item) === selectedId()),
+    );
   const activeItem = () => items()[selected()];
   const activeDescendant = () => {
     const item = activeItem();
@@ -168,11 +174,6 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
   });
   onCleanup(() => props.openSearch?.close());
   createEffect(() => {
-    const count = items().length;
-    if (count === 0) setSelected(0);
-    else if (selected() >= count) setSelected(count - 1);
-  });
-  createEffect(() => {
     const id = activeDescendant();
     if (id === undefined) return;
     queueMicrotask(() =>
@@ -186,7 +187,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
   };
   const enter = (next: OmnibarMode) => {
     setQuery(modePrefix(next));
-    setSelected(0);
+    setSelectedId(undefined);
   };
   const run = (action: ActionEntry) => {
     const next = actionMode(action.id);
@@ -205,6 +206,10 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
     else if (item.kind === "buffer") open(item.entry);
     else openRow(item.row);
   };
+  const select = (index: number) => {
+    const item = items()[index];
+    setSelectedId(item === undefined ? undefined : itemId(item));
+  };
   const keydown = (event: KeyboardEvent) => {
     const intent = switcherKeyIntent(event);
     if (intent === undefined) return false;
@@ -213,9 +218,9 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
     if (intent === "dismiss") props.onDismiss();
     else if (intent === "open") activate(activeItem());
     else
-      setSelected((current) =>
+      select(
         moveSwitcherSelection(
-          current,
+          selected(),
           items().length,
           intent === "next" ? 1 : -1,
         ),
@@ -234,7 +239,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
       onDismiss={props.onDismiss}
       onInput={(value) => {
         setQuery(value);
-        setSelected(0);
+        setSelectedId(undefined);
       }}
       onKeyDown={keydown}
       placeholder={text("placeholder")}
@@ -305,12 +310,12 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
           }}
         </For>
         <For each={openResults()?.rows ?? []}>
-          {(row, index) => (
+          {(row) => (
             <OpenRowOption
-              id={openOptionId(index())}
+              id={openOptionId(row)}
               onClick={() => openRow(row)}
               row={row}
-              selected={isActive(openOptionId(index()))}
+              selected={isActive(openOptionId(row))}
             />
           )}
         </For>
@@ -325,7 +330,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
 function itemId(item: OmnibarItem): string {
   if (item.kind === "action") return actionOptionId(item.action);
   if (item.kind === "buffer") return bufferOptionId(item.entry.buffer.id);
-  return openOptionId(item.index);
+  return openOptionId(item.row);
 }
 
 function bufferOptionId(bufferId: number): string {
@@ -336,8 +341,8 @@ function actionOptionId(action: ActionEntry): string {
   return `command-palette-option-${action.id.replaceAll(".", "-")}`;
 }
 
-function openOptionId(index: number): string {
-  return `open-option-${index}`;
+function openOptionId(row: OpenRow): string {
+  return `open-option-${openRowKey(row)}`;
 }
 
 function displayTitle(buffer: BufferProjection): string {

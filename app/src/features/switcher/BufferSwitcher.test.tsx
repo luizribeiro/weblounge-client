@@ -429,3 +429,22 @@ it("switches to open mode in place when the palette runs Open a conversation", (
   expect(run).not.toHaveBeenCalled();
   expect(dismiss).not.toHaveBeenCalled();
 });
+
+it("keeps the selected row selected when a lookup adds rows above it", () => {
+  const harness = openHarness();
+  const { input, openRow } = renderOpen(harness);
+  const [dana, iris, music] = openRows;
+  if (dana === undefined || iris === undefined || music === undefined)
+    throw new Error("missing rows");
+  harness.answer([iris, music], true);
+  fireEvent.keyDown(input(), { key: "ArrowDown" });
+
+  harness.answer([dana, iris, music]);
+  expect(screen.getByRole("option", { name: /^#music/u })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  fireEvent.keyDown(input(), { key: "Enter" });
+
+  expect(openRow).toHaveBeenCalledWith(music);
+});

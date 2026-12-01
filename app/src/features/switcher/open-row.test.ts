@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OpenRow } from "../../engine/generated/OpenRow";
-import { openRowIntent, openRowView } from "./open-row";
+import { openRowIntent, openRowKey, openRowView } from "./open-row";
 
 const rows = {
   person: { type: "person", nick: "carol", presence: "away", bot: false },
@@ -29,6 +29,17 @@ describe("open rows", () => {
     [rows.joined, { kind: "show", bufferId: 7 }],
   ] as const)("opens a %o row", (row, intent) => {
     expect(openRowIntent(row)).toEqual(intent);
+  });
+
+  it("keys each row by the conversation it opens", () => {
+    expect(Object.values(rows).map(openRowKey)).toEqual([
+      "person-carol",
+      "person-bender",
+      "channel-#music",
+      "joined-#lounge",
+      "joined-#ops",
+      "new_channel-#knitting",
+    ]);
   });
 
   it("shows a person's presence or bot mark and nothing else", () => {

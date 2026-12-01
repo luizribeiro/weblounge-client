@@ -35,6 +35,13 @@ export function openRowIntent(row: OpenRow): OpenRowIntent {
   }
 }
 
+/** Names the row's conversation, so a row keeps its identity when the rows are refreshed. */
+export function openRowKey(row: OpenRow): string {
+  return row.type === "person"
+    ? `person-${row.nick}`
+    : `${row.type}-${row.name}`;
+}
+
 export function openRowView(row: OpenRow): OpenRowView {
   if (row.type === "person") {
     const prefix: PrefixedConversation = {
