@@ -18,7 +18,7 @@ import {
 } from "./buffer-switcher-model";
 import { ChordHint } from "./ChordHint";
 import {
-  commandQuery,
+  modeQuery,
   omnibarMode,
   paletteActions,
   paletteSuffix,
@@ -54,7 +54,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
     ),
   );
   const actionResults = createMemo(() =>
-    paletteActions(props.actions, props.recentActionIds, commandQuery(query())),
+    paletteActions(props.actions, props.recentActionIds, modeQuery(query())),
   );
   const resultCount = () =>
     mode() === "commands" ? actionResults().length : bufferResults().length;

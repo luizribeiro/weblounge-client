@@ -1,18 +1,30 @@
 import type { ActionEntry, ActionId } from "../../actions/action-registry";
 import { fuzzyScore } from "./buffer-switcher-model";
 
-export type OmnibarMode = "buffers" | "commands";
+export type OmnibarMode = "buffers" | "commands" | "open";
+
+const modePrefixes: Readonly<Record<OmnibarMode, string>> = {
+  buffers: "",
+  commands: ">",
+  open: "+",
+};
 
 export function paletteSuffix(action: ActionEntry): string | undefined {
   return action.group === "Commands" ? undefined : action.group;
 }
 
 export function omnibarMode(query: string): OmnibarMode {
-  return query.startsWith(">") ? "commands" : "buffers";
+  if (query.startsWith(modePrefixes.commands)) return "commands";
+  if (query.startsWith(modePrefixes.open)) return "open";
+  return "buffers";
 }
 
-export function commandQuery(query: string): string {
-  return omnibarMode(query) === "commands" ? query.slice(1).trim() : "";
+export function modePrefix(mode: OmnibarMode): string {
+  return modePrefixes[mode];
+}
+
+export function modeQuery(query: string): string {
+  return query.slice(modePrefix(omnibarMode(query)).length).trim();
 }
 
 export function paletteActions(

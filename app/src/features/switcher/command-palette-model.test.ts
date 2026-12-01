@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  commandQuery,
+  modePrefix,
+  modeQuery,
   omnibarMode,
   paletteActions,
   paletteSuffix,
@@ -36,10 +37,26 @@ describe("command palette model", () => {
 
   it("switches modes only while the first character is greater-than", () => {
     expect(omnibarMode(">tog")).toBe("commands");
-    expect(commandQuery("> tog")).toBe("tog");
+    expect(modeQuery("> tog")).toBe("tog");
     expect(omnibarMode("tog")).toBe("buffers");
     expect(omnibarMode(" >tog")).toBe("buffers");
   });
+
+  it("opens conversations while the first character is plus", () => {
+    expect(omnibarMode("+")).toBe("open");
+    expect(modeQuery("+ #rust ")).toBe("#rust");
+    expect(omnibarMode("+>carol")).toBe("open");
+    expect(omnibarMode(">+carol")).toBe("commands");
+    expect(omnibarMode(" +carol")).toBe("buffers");
+    expect(modeQuery(" carol ")).toBe("carol");
+  });
+
+  it.each(["buffers", "commands", "open"] as const)(
+    "enters %s mode by typing its prefix",
+    (mode) => {
+      expect(omnibarMode(modePrefix(mode))).toBe(mode);
+    },
+  );
 
   it("filters fuzzy matches and uses action recency to break ties", () => {
     expect(paletteActions(actions, [], "member").map(({ id }) => id)).toEqual([
