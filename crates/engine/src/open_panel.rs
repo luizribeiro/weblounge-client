@@ -23,6 +23,26 @@ pub(crate) struct ListedChannel {
     pub(crate) users: u32,
 }
 
+impl ListedChannel {
+    pub(crate) fn from_entry(entry: papo::ListEntry) -> Self {
+        Self {
+            name: entry.name.to_string(),
+            topic: listed_topic(entry.topic),
+            users: u32::try_from(entry.members_count).unwrap_or(u32::MAX),
+        }
+    }
+}
+
+/// Drops the `[+modes] ` some servers put in front of a listed topic, and an empty topic.
+fn listed_topic(topic: Option<String>) -> Option<String> {
+    let topic = topic?;
+    let without_modes = topic
+        .strip_prefix("[+")
+        .and_then(|rest| rest.split_once(']'))
+        .map_or(topic.as_str(), |(_, rest)| rest.trim_start());
+    (!without_modes.is_empty()).then(|| without_modes.to_owned())
+}
+
 /// A channel this account is in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct JoinedChannel {
@@ -233,7 +253,9 @@ fn typed_rows(query: &Query<'_>, sources: &Sources<'_>, people: &[OpenRow]) -> V
 
 #[cfg(test)]
 mod tests {
-    use super::{JoinedChannel, ListedChannel, Person, Query, ROW_LIMIT, Sources, rows};
+    use super::{
+        JoinedChannel, ListedChannel, Person, Query, ROW_LIMIT, Sources, listed_topic, rows,
+    };
     use crate::{BufferId, OpenRow, OpenScope, PeerPresence};
 
     fn person(nick: &str, presence: Option<PeerPresence>) -> Person {
@@ -468,5 +490,20 @@ mod tests {
         assert_eq!(found[0], "#room119");
         assert_eq!(found[ROW_LIMIT - 2], "#room71");
         assert_eq!(found[ROW_LIMIT - 1], "new #room");
+    }
+
+    #[test]
+    fn listed_topics_lose_the_mode_prefix_and_empty_ones_disappear() {
+        assert_eq!(
+            listed_topic(Some("[+nt] rust, but kinder".into())),
+            Some("rust, but kinder".into())
+        );
+        assert_eq!(listed_topic(Some("[+nt]".into())), None);
+        assert_eq!(listed_topic(Some(String::new())), None);
+        assert_eq!(
+            listed_topic(Some("[draft] plans".into())),
+            Some("[draft] plans".into())
+        );
+        assert_eq!(listed_topic(None), None);
     }
 }

@@ -14,6 +14,7 @@ mod mode_string;
 mod name_key;
 mod notification_settings;
 mod notify;
+mod open_lookups;
 mod open_panel;
 mod peer_pin;
 mod protocol;

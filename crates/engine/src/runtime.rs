@@ -115,6 +115,8 @@ struct RunningNetwork {
     parent_fetcher: ParentFetcher,
     /// The network's notification rules, once the connection said where they live.
     notify: Option<crate::notify::NetworkRules>,
+    /// The open panel's server answers and lookups in flight (design 42).
+    open_lookups: crate::open_lookups::OpenLookups,
 }
 
 /// Where a connection's reply-parent lookups go; tests that don't drive history have none.
@@ -544,7 +546,14 @@ impl Runtime {
                 network_id,
                 query,
                 scope,
-            } => open_panel::search(&self.state, envelope.id, network_id, query, scope),
+            } => open_panel::search(
+                &self.state,
+                &self.outbound,
+                envelope.id,
+                network_id,
+                query,
+                scope,
+            ),
             EngineRequest::TrustDirectIdentity { buffer_id } => {
                 self.trust_direct_identity(envelope.id, buffer_id)
             }
@@ -1356,6 +1365,7 @@ impl Runtime {
             typing: crate::typing::OutgoingTyping::default(),
             parent_fetcher: self.parent_fetcher(&client, instance),
             notify: None,
+            open_lookups: crate::open_lookups::OpenLookups::default(),
         });
         let output = finish_timeline_turn(state, output);
         if restored_push {
@@ -1452,6 +1462,7 @@ impl Runtime {
             typing: crate::typing::OutgoingTyping::default(),
             parent_fetcher: ParentFetcher::default(),
             notify: None,
+            open_lookups: crate::open_lookups::OpenLookups::default(),
         });
         let output = finish_timeline_turn(state, output);
         if restored_push {
@@ -9541,6 +9552,7 @@ async fn delay(duration: Duration) {
                     typing: crate::typing::OutgoingTyping::default(),
                     parent_fetcher: super::ParentFetcher::default(),
                     notify: None,
+                    open_lookups: crate::open_lookups::OpenLookups::default(),
                     client,
                     model: NetworkModel::new(
                         NetworkId(1),
@@ -9610,46 +9622,18 @@ async fn delay(duration: Duration) {
             wire(papo::Client::builder("ircs://offline.test", "weblounge"));
         let (outbound, _receiver) = mpsc::unbounded_channel();
         let runtime = Runtime {
-            state: Arc::new(Mutex::new(RuntimeState {
-                calendar: Arc::new(FixedOffsetCalendar::default()),
-                next_network_id: 2,
-                next_instance: 2,
-                member_views: MemberViews::default(),
-                storage: Arc::default(),
-                snapshot_writer: Arc::default(),
-                cached_snapshot: None,
-                cached_pushed_messages: Vec::new(),
-                build_version: "weblounge test".into(),
-                update_ready: false,
-                inflight_send_cancel: None,
-                network: Some(RunningNetwork {
-                    instance: 1,
-                    identity: ConnectionIdentity::hosted("wss://127.0.0.1/socket".into()),
-                    connection_attempt: 1,
-                    device_online: true,
-                    pending_sends: VecDeque::new(),
-                    flushing_sends: false,
-                    pending_reads: VecDeque::new(),
-                    flushing_reads: false,
-                    hosted_reconnect: Some(HostedReconnectConfig {
-                        endpoint: "wss://127.0.0.1/socket".into(),
-                        nickname: "*".into(),
-                        autojoin: vec!["#lounge".into()],
-                    }),
-                    chat_list: ChatListSync::default(),
-                    push: PushRegistration::default(),
-                    typing: crate::typing::OutgoingTyping::default(),
-                    parent_fetcher: super::ParentFetcher::default(),
-                    notify: None,
-                    client,
-                    model: NetworkModel::new(
-                        NetworkId(1),
-                        "weblounge".into(),
-                        "weblounge".into(),
-                        50,
-                    ),
+            state: Arc::new(Mutex::new(runtime_state(RunningNetwork {
+                identity: ConnectionIdentity::hosted("wss://127.0.0.1/socket".into()),
+                hosted_reconnect: Some(HostedReconnectConfig {
+                    endpoint: "wss://127.0.0.1/socket".into(),
+                    nickname: "*".into(),
+                    autojoin: vec!["#lounge".into()],
                 }),
-            })),
+                ..test_running_network(
+                    client,
+                    NetworkModel::new(NetworkId(1), "weblounge".into(), "weblounge".into(), 50),
+                )
+            }))),
             outbound,
         };
 
@@ -10064,6 +10048,7 @@ async fn delay(duration: Duration) {
                 typing: crate::typing::OutgoingTyping::default(),
                 parent_fetcher: super::ParentFetcher::default(),
                 notify: None,
+                open_lookups: crate::open_lookups::OpenLookups::default(),
                 client,
                 model,
             }))),
@@ -10451,6 +10436,7 @@ async fn delay(duration: Duration) {
             typing: crate::typing::OutgoingTyping::default(),
             parent_fetcher: super::ParentFetcher::default(),
             notify: None,
+            open_lookups: crate::open_lookups::OpenLookups::default(),
         }
     }
 

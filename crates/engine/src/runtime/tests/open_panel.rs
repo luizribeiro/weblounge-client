@@ -1,3 +1,6 @@
+use papo_testing::Wire;
+use tokio::sync::mpsc::UnboundedReceiver;
+
 use super::{Runtime, joined_room_runtime_with, lock};
 use crate::{
     EngineMessageKey, EngineRequest, EngineRequestEnvelope, EngineToUi, NetworkId, OpenRow,
@@ -27,6 +30,57 @@ fn rows(runtime: &Runtime, query: &str) -> Vec<OpenRow> {
         ] if echoed == query => rows.clone(),
         other => panic!("expected open results, got {other:?}"),
     }
+}
+
+fn listed(name: &str, topic: Option<&str>, users: u32) -> OpenRow {
+    OpenRow::Channel {
+        name: name.into(),
+        topic: topic.map(Into::into),
+        users,
+    }
+}
+
+/// Answers the panel's `LIST` with `entries` (`#name users :topic`) and waits for the panel to
+/// hear about it.
+async fn answer_list(
+    wire: &mut Wire,
+    receiver: &mut UnboundedReceiver<EngineToUi>,
+    entries: &[&str],
+) {
+    assert_eq!(wire.next_sent().await, "LIST");
+    for entry in entries {
+        wire.server(format!(":offline.test 322 weblounge {entry}"))
+            .await;
+    }
+    wire.server(":offline.test 323 weblounge :End of LIST")
+        .await;
+    sources_changed(receiver).await;
+}
+
+async fn sources_changed(receiver: &mut UnboundedReceiver<EngineToUi>) {
+    loop {
+        match receiver.recv().await {
+            Some(EngineToUi::OpenSourcesChanged { .. }) => return,
+            Some(_) => {}
+            None => panic!("engine output closed before the lookup landed"),
+        }
+    }
+}
+
+/// Sends a marker after letting spawned lookups run: anything they sent would come first.
+async fn expect_marker_next(runtime: &Runtime, wire: &mut Wire) {
+    tokio::task::yield_now().await;
+    let client = lock(&runtime.state)
+        .network
+        .as_ref()
+        .expect("network remains active")
+        .client
+        .clone();
+    client
+        .send_raw(papo::Line::new("PING").param("marker"))
+        .await
+        .expect("marker is sent");
+    assert_eq!(wire.next_sent().await, "PING marker");
 }
 
 fn person(nick: &str, presence: Option<PeerPresence>) -> OpenRow {
@@ -67,8 +121,10 @@ async fn past_dms_come_before_members_and_the_own_nick_is_never_offered() {
 
 #[tokio::test]
 async fn a_joined_channel_appears_only_for_a_query_and_opens_its_buffer() {
-    let (runtime, _receiver, _wire, room) = joined_room_runtime_with(&[]).await;
+    let (runtime, mut receiver, mut wire, room) = joined_room_runtime_with(&[]).await;
 
+    assert!(rows(&runtime, "").is_empty());
+    answer_list(&mut wire, &mut receiver, &["#room 1 :"]).await;
     assert!(rows(&runtime, "").is_empty());
     assert_eq!(
         rows(&runtime, "roo"),
@@ -106,4 +162,65 @@ async fn another_network_is_refused() {
             ..
         }]
     ));
+}
+
+#[tokio::test]
+async fn two_panel_opens_within_the_window_send_one_list() {
+    let (runtime, mut receiver, mut wire, _room) = joined_room_runtime_with(&[]).await;
+
+    assert!(matches!(
+        &search(&runtime, "", OpenScope::Panel)[0],
+        EngineToUi::OpenResults { pending: true, rows, .. } if rows.is_empty()
+    ));
+    answer_list(
+        &mut wire,
+        &mut receiver,
+        &[
+            "#room 1 :",
+            "#nix 12 :[+nt] flakes",
+            "#music 15 :what's playing right now",
+        ],
+    )
+    .await;
+
+    let listed_rows = [
+        listed("#music", Some("what's playing right now"), 15),
+        listed("#nix", Some("flakes"), 12),
+    ];
+    assert_eq!(rows(&runtime, ""), listed_rows);
+    assert_eq!(rows(&runtime, "ni"), [listed("#nix", Some("flakes"), 12)]);
+    assert_eq!(rows(&runtime, ""), listed_rows);
+    expect_marker_next(&runtime, &mut wire).await;
+}
+
+#[tokio::test]
+async fn the_switcher_never_lists_channels() {
+    let (runtime, _receiver, mut wire, _room) = joined_room_runtime_with(&[]).await;
+
+    let answer = search(&runtime, "#nix", OpenScope::Switcher);
+
+    assert!(matches!(
+        &answer[0],
+        EngineToUi::OpenResults { pending: false, rows, .. }
+            if rows == &[OpenRow::NewChannel { name: "#nix".into() }]
+    ));
+    expect_marker_next(&runtime, &mut wire).await;
+}
+
+#[tokio::test]
+async fn a_failed_list_ends_the_wait_and_is_not_asked_again_at_once() {
+    let (runtime, mut receiver, mut wire, _room) = joined_room_runtime_with(&[]).await;
+    _ = search(&runtime, "", OpenScope::Panel);
+    assert_eq!(wire.next_sent().await, "LIST");
+
+    wire.server(":offline.test 263 weblounge LIST :Server load is temporarily too heavy")
+        .await;
+    sources_changed(&mut receiver).await;
+
+    assert!(matches!(
+        &search(&runtime, "#nix", OpenScope::Panel)[0],
+        EngineToUi::OpenResults { pending: false, rows, .. }
+            if rows == &[OpenRow::NewChannel { name: "#nix".into() }]
+    ));
+    expect_marker_next(&runtime, &mut wire).await;
 }
