@@ -58,7 +58,7 @@ pub use protocol::{
     EngineToUi, Hello, HistoryDirection, HostedNetworkConfig, HostedOAuthConfig, LocalSendId,
     MemberGroup, MemberProjection, MembershipKind, MembershipProjection, MessageAuthorship,
     MessageDelivery, MessageId, MessageKind, MessageProjection, NetworkConnectionState, NetworkId,
-    NetworkProjection, NoticeAction, NoticeKind, NoticeSource, NoticeTone, OfflineReason,
+    NetworkProjection, NoticeAction, NoticeKind, NoticeSource, NoticeTone, OfflineReason, OpenRow,
     OwnChangeDelivery, PeerPresence, PushDeploymentConfig, PushDeviceCredentials, PushFailure,
     PushRoute, PushState, PushUnsupportedReason, ReactionActorProjection, ReactionProjection,
     RedactedSecret, Redaction, ReleaseChannel, ReplyParent, SaslCredentials, ShellKind,

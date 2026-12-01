@@ -1066,6 +1066,31 @@ describe("WorkerEngineClient", () => {
     expect(listener).toHaveBeenCalledWith(message);
   });
 
+  it("decodes open-panel results", () => {
+    const { client, frames, port } = fixture();
+    const listener = vi.fn();
+    client.subscribe(listener);
+    const message = {
+      type: "open_results",
+      command_id: "search-1",
+      network_id: 1,
+      query: "ni",
+      rows: [
+        { type: "person", nick: "nico", presence: "away", bot: false },
+        { type: "channel", name: "#nix", topic: "flakes", users: 12 },
+      ],
+      pending: false,
+    };
+
+    port.emit(message);
+    frames[0]?.(0);
+
+    expect(listener).toHaveBeenCalledWith(message);
+    expect(() =>
+      port.emit({ ...message, rows: [{ type: "person", nick: "nico" }] }),
+    ).toThrow("invalid engine message");
+  });
+
   it("decodes bounded typing projections", () => {
     const { client, frames, port } = fixture();
     const listener = vi.fn();

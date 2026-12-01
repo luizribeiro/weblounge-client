@@ -16,6 +16,7 @@ import type { NoticeAction } from "./NoticeAction";
 import type { NoticeTone } from "./NoticeTone";
 import type { NotifyOutcome } from "./NotifyOutcome";
 import type { NotifyRules } from "./NotifyRules";
+import type { OpenRow } from "./OpenRow";
 import type { PushDeviceCredentials } from "./PushDeviceCredentials";
 import type { PushState } from "./PushState";
 import type { Settings } from "./Settings";
@@ -199,7 +200,27 @@ auto_accept: boolean,
 /**
  * Ordered, bounded rich candidates.
  */
-candidates: Array<CompletionCandidate>, } | { "type": "typing_changed",
+candidates: Array<CompletionCandidate>, } | { "type": "open_results",
+/**
+ * `EngineRequest` that asked.
+ */
+command_id: string,
+/**
+ * Network searched.
+ */
+network_id: NetworkId,
+/**
+ * The query as sent, so the UI can drop answers to older text.
+ */
+query: string,
+/**
+ * Ranked rows, at most 50.
+ */
+rows: Array<OpenRow>,
+/**
+ * A lookup that could add rows for this query is waiting or in flight.
+ */
+pending: boolean, } | { "type": "typing_changed",
 /**
  * Conversation buffer whose typers changed.
  */

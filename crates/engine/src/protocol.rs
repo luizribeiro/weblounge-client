@@ -1003,6 +1003,44 @@ pub enum ShellKind {
     Web,
 }
 
+/// One open-panel row, in the engine's rank order.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum OpenRow {
+    /// A past DM peer, a member of a joined channel, a watched peer, or a confirmed typed nick.
+    Person {
+        /// Current nickname.
+        nick: String,
+        /// Network-reported presence; absent when unknown.
+        presence: Option<PeerPresence>,
+        /// Whether the network identifies the person as a bot.
+        bot: bool,
+    },
+    /// A channel from the server's list that this account hasn't joined.
+    Channel {
+        /// Channel name, with its prefix.
+        name: String,
+        /// Topic with formatting codes, when the server listed one.
+        topic: Option<String>,
+        /// Visible members the server reported.
+        users: u32,
+    },
+    /// A channel this account is in; opening it only shows it.
+    Joined {
+        /// Channel name, with its prefix.
+        name: String,
+        /// Current topic.
+        topic: Option<String>,
+        /// The channel's buffer.
+        buffer_id: BufferId,
+    },
+    /// A typed channel name that no listed or joined channel has; joining creates it.
+    NewChannel {
+        /// Channel name as typed.
+        name: String,
+    },
+}
+
 /// One engine request with its correlation identifier.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
 pub struct EngineRequestEnvelope {
@@ -1443,6 +1481,19 @@ pub enum EngineToUi {
         auto_accept: bool,
         /// Ordered, bounded rich candidates.
         candidates: Vec<CompletionCandidate>,
+    },
+    /// The open panel's rows for one search, sent only to the asking tab.
+    OpenResults {
+        /// `EngineRequest` that asked.
+        command_id: String,
+        /// Network searched.
+        network_id: NetworkId,
+        /// The query as sent, so the UI can drop answers to older text.
+        query: String,
+        /// Ranked rows, at most 50.
+        rows: Vec<OpenRow>,
+        /// A lookup that could add rows for this query is waiting or in flight.
+        pending: bool,
     },
     /// Replace one buffer's complete transient typing projection.
     TypingChanged {

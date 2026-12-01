@@ -10,6 +10,7 @@ import {
   decodeNotifyRules,
   NOTIFY_OUTCOMES,
 } from "./decodeNotifyRules";
+import { decodeOpenRow } from "./decodeOpenRow";
 import { decodeSettings } from "./decodeSettings";
 import { decodeTimelineItem } from "./decodeTimelineItem";
 import { decodePerson } from "./decodeTimelinePeople";
@@ -754,6 +755,26 @@ function decodeEngineMessage(value: unknown): EngineToUi {
         };
       }
       break;
+    case "open_results": {
+      const rows = decodeArray(value.rows, decodeOpenRow);
+      if (
+        typeof value.command_id === "string" &&
+        typeof value.network_id === "number" &&
+        typeof value.query === "string" &&
+        typeof value.pending === "boolean" &&
+        rows !== undefined
+      ) {
+        return {
+          type: messageType,
+          command_id: value.command_id,
+          network_id: value.network_id,
+          query: value.query,
+          rows,
+          pending: value.pending,
+        };
+      }
+      break;
+    }
     case "typing_changed": {
       const typers = decodeArray(value.typers, decodeTypingProjection);
       if (typeof value.buffer_id === "number" && typers !== undefined) {
@@ -880,6 +901,7 @@ function isEngineMessageType(value: string): value is EngineToUi["type"] {
     value === "message_redacted" ||
     value === "draft_key_changed" ||
     value === "focus_buffer_requested" ||
+    value === "open_results" ||
     value === "typing_changed" ||
     value === "timeline_changed" ||
     value === "history_state_changed" ||
