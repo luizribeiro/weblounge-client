@@ -323,6 +323,7 @@ it("renders each open row kind in the omnibar grid", () => {
   expect(slot(/^#solid-dev/u)).toBe("");
   expect(slot(/^dana/u)).toBe("");
   expect(row(/^#knitting/u).querySelector("[data-omnibar-suffix]")).toBeNull();
+  expect(screen.getByRole("status")).toHaveTextContent("5 results");
 });
 
 it.each(openRows.map((row) => [row.type, row] as const))(
@@ -355,6 +356,7 @@ it("says nothing matches only once no lookup can add a row", () => {
   harness.answer([]);
   expect(screen.queryByRole("option")).toBeNull();
   expect(screen.getByRole("listbox")).toHaveTextContent("Nothing matches");
+  expect(screen.getByRole("status")).toHaveTextContent("Nothing matches");
 });
 
 it("falls through to people and channels when nothing open matches", () => {

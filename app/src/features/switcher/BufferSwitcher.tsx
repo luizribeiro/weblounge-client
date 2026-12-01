@@ -144,6 +144,14 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
     items().length === 0 &&
     (!asking() ||
       (openResults() !== undefined && openResults()?.pending === false));
+  const status = () => {
+    const count = items().length;
+    if (emptyShown()) return text("empty");
+    if (count === 0) return "";
+    return t(count === 1 ? "omnibar.results.one" : "omnibar.results.many", {
+      count: String(count),
+    });
+  };
   let restoreInvoker = true;
   const activeItem = () => items()[selected()];
   const activeDescendant = () => {
@@ -227,6 +235,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
       placeholder={text("placeholder")}
       query={query()}
       shouldRestoreFocus={() => restoreInvoker}
+      status={status()}
     >
       <div
         aria-label={text("results")}

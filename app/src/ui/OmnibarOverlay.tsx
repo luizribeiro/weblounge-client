@@ -18,6 +18,8 @@ interface OmnibarOverlayProps {
   readonly placeholder: string;
   readonly query: string;
   readonly shouldRestoreFocus?: (() => boolean) | undefined;
+  /** Announced as the results change, such as how many there are. */
+  readonly status?: string | undefined;
 }
 
 export function OmnibarOverlay(props: OmnibarOverlayProps) {
@@ -106,6 +108,9 @@ export function OmnibarOverlay(props: OmnibarOverlayProps) {
           <kbd>{props.escapeHint}</kbd>
         </div>
         {props.children}
+        <p class="visually-hidden" role="status">
+          {props.status}
+        </p>
       </div>
     </div>
   );

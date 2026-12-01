@@ -22,6 +22,7 @@ it("exposes combobox semantics, traps focus, and restores the invoker", async ()
           onInput={() => {}}
           placeholder="Jump to a channel or person"
           query=""
+          status="1 result"
         >
           <div id="buffer-results" role="listbox">
             <div id="buffer-option-1" role="option" tabIndex={-1}>
@@ -39,6 +40,7 @@ it("exposes combobox semantics, traps focus, and restores the invoker", async ()
   await waitFor(() => expect(input).toHaveFocus());
   expect(input).toHaveAttribute("aria-controls", "buffer-results");
   expect(input).toHaveAttribute("aria-activedescendant", "buffer-option-1");
+  expect(screen.getByRole("status")).toHaveTextContent("1 result");
   fireEvent.keyDown(input, { key: "Tab" });
   expect(input).toHaveFocus();
   fireEvent.keyDown(input, { key: "Escape" });

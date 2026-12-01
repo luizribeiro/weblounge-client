@@ -567,6 +567,8 @@ export const messages = {
   "open.results": "Channels and people",
   "open.users.many": "{label}, {count} users",
   "open.users.one": "{label}, {count} user",
+  "omnibar.results.many": "{count} results",
+  "omnibar.results.one": "{count} result",
   "palette.close": "Close command palette",
   "palette.dialog": "Command palette",
   "palette.empty": "No matching commands.",
