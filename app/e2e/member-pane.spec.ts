@@ -378,13 +378,10 @@ test.describe("per-pane desktop members against local Ergo", () => {
     const confirmation = page.getByRole("alertdialog", {
       name: `Leave ${second}?`,
     });
-    await expect(
-      confirmation.getByRole("button", { name: "Cancel" }),
-    ).toBeFocused();
+    const leave = confirmation.getByRole("button", { name: "Leave" });
+    await expect(leave).toBeFocused();
     await page.keyboard.type("x");
-    await expect(
-      confirmation.getByRole("button", { name: "Cancel" }),
-    ).toBeFocused();
+    await expect(leave).toBeFocused();
     await expect(composerOf(page, irc.channel)).toHaveValue("");
     await nativeFeelAudit(page);
   });

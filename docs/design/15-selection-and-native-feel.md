@@ -149,6 +149,8 @@ the conversation sideways; the mobile drawer focuses no field, so it never raise
 **Desktop: typing almost always reaches the composer.**
 - A printable key with no modifier pressed while focus is on app chrome (sidebar, message list, header buttons) goes to the composer and isn't lost. Not when another text input is focused (switcher, search, settings, member filter) or a dialog is open, and never for navigation keys (arrows, Tab, Space/Enter on a focused control), so keyboard and screen-reader users aren't hijacked.
 - Focus returns to the composer after: switching buffers (click, Alt+↑/↓, switcher), closing a popup, the switcher, settings or a confirmation, sending or cancelling, and opening a DM from the member list.
+- Every confirmation opens with focus on its action, destructive or not, so Enter accepts it and Escape cancels it. Enter presses another button only once Tab has moved focus there, and a held Enter doesn't repeat. On touch, a confirmation above the composer leaves focus in the composer (below).
+- The exception is a confirmation that would send a secret to someone else, today only the upload password question (design 31 U1): it opens on Cancel, so Enter declines. Leaving or deleting changes only your own membership or messages; a password released to another host hands someone else your account and can't be taken back, so it takes a deliberate click or Tab.
 - A narrow-desktop sidebar or member drawer returns focus to the composer after channel selection,
   Escape, or scrim dismissal. Resizing between inline and drawer presentation does not move focus
   unless it closes the active drawer.

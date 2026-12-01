@@ -40,6 +40,7 @@ export function UploadOverlays(props: UploadOverlaysProps) {
           <Portal>
             <ConfirmationDialog
               action={t("upload.approval_action")}
+              enterAnswer="cancel"
               explanation={t("upload.approval_explanation")}
               label={t("upload.approval_label", { host: approval().host })}
               message={t("upload.approval_title", { host: approval().host })}

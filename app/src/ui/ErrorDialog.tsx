@@ -18,6 +18,7 @@ export function ErrorDialog(props: ErrorDialogProps) {
       label={props.message}
       message={props.message}
       onDismiss={props.onDismiss}
+      primary={() => ok}
     >
       <div class={styles.actions}>
         <button

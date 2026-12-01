@@ -42,7 +42,7 @@ test("deletes your own message from the long-press sheet after confirming", asyn
     name: "Delete this message?",
   });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Delete" })).toBeFocused();
   await tap(page, dialog.getByRole("button", { name: "Delete" }));
 
   await peer.waitForRedact(irc.channel, messageId(sent));

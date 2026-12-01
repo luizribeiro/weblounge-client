@@ -81,6 +81,27 @@ it("stays on the channel when the leave is refused", async () => {
   expect(host.showBuffer).not.toHaveBeenCalled();
 });
 
+it("leaves on Enter as soon as the confirm opens", async () => {
+  const { host } = renderClose(true);
+
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
+
+  expect(host.leave).toHaveBeenCalledWith(lounge);
+  await vi.waitFor(() => expect(host.showBuffer).toHaveBeenCalledWith(3));
+});
+
+it("keeps the channel and the focus on Escape", async () => {
+  const { host, composer } = renderClose(true);
+
+  fireEvent.keyDown(document.activeElement ?? document.body, {
+    key: "Escape",
+  });
+
+  await vi.waitFor(() => expect(composer).toHaveFocus());
+  expect(host.leave).not.toHaveBeenCalled();
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+});
+
 it("returns focus where it was when the leave is cancelled", async () => {
   const { host, composer } = renderClose(true);
 

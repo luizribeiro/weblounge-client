@@ -122,8 +122,22 @@ test.describe("desktop conversation closing against local Ergo", () => {
     await expect(confirmation).toBeVisible();
     await nativeFeelAudit(page);
     await captureThemes(page, confirmation, "leave-confirm");
+    await confirmation.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirmation).toBeHidden();
+
+    const leaveButton = confirmation.getByRole("button", { name: "Leave" });
+    await channelRow.click({ button: "right" });
+    await leaveMenu.getByRole("menuitem", { name: "Leave channel" }).click();
+    await expect(leaveButton).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(confirmation).toBeHidden();
+    await expect(channelRow).toBeVisible();
+
+    await channelRow.click({ button: "right" });
+    await leaveMenu.getByRole("menuitem", { name: "Leave channel" }).click();
+    await expect(leaveButton).toBeFocused();
     const parted = peer.waitForNextPart(channel, irc.account);
-    await confirmation.getByRole("button", { name: "Leave" }).click();
+    await page.keyboard.press("Enter");
     await parted;
     await expect(channelRow).toHaveCount(0);
   });

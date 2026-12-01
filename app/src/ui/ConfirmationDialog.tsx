@@ -10,6 +10,11 @@ interface ConfirmationDialogProps {
   readonly explanation: string;
   /** Offers a "remember" checkbox with this label; its value is passed to `onConfirm`. */
   readonly remember?: string;
+  /**
+   * The button that takes focus and answers Enter: the action unless confirming would send
+   * something the user can't take back to someone else, like a password to another host.
+   */
+  readonly enterAnswer?: "confirm" | "cancel";
   readonly onCancel: () => void;
   readonly onConfirm: (remember: boolean) => void;
 }
@@ -26,6 +31,7 @@ export function ConfirmationDialog(props: ConfirmationDialogProps) {
       label={props.label}
       message={props.message}
       onDismiss={props.onCancel}
+      primary={() => (props.enterAnswer === "cancel" ? cancel : confirm)}
     >
       {props.remember !== undefined && (
         <label class={styles.remember}>

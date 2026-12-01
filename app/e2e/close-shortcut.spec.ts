@@ -76,8 +76,18 @@ test.describe("Mac app ⌘W against local Ergo", () => {
     await expect(home).toBeVisible();
 
     await pressCommandW(page);
+    await expect(confirmation).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(confirmation).toBeHidden();
+    await expect(homeComposer).toBeFocused();
+    await expect(home).toBeVisible();
+
+    await pressCommandW(page);
+    await expect(
+      confirmation.getByRole("button", { name: "Leave" }),
+    ).toBeFocused();
     const parted = peer.waitForNextPart(irc.channel, irc.account);
-    await confirmation.getByRole("button", { name: "Leave" }).click();
+    await page.keyboard.press("Enter");
     await parted;
     await expect(home).toHaveCount(0);
     await expectOpenedWithComposerFocus(page, next);
