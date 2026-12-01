@@ -19,6 +19,11 @@ Releases and deploys follow `docs/RELEASING.md`.
   "Closing the current conversation", design 27). Page and wrapper are built. The page must reach
   beta before a wrapper release, because an older page ignores `buffer.close`, so ⌘W would do
   nothing. Open: CI, the built-app manual check after the beta deploy, and a desktop release.
+- v0.4.0 feedback (Luiz, branch `v040-feedback`). (1) Enter on the ⌘W Leave confirm dismissed it:
+  the alert dialog focused Cancel on open. Every confirmation now opens on its action, so Enter
+  accepts and Escape cancels (design 15), including the upload replace question. (2) The open
+  panel's empty state lists online channel members without an open DM, latest speaker first
+  (design 42 O5). Open: CI, merge, beta.
 - Four new themes: Modern, Terminal, Retro and Black (OLED pitch black); each sets `viewerScrim`
   to `rgba(0,0,0,.92)`. Design 08, design 29.
 - Bot icon instead of the presence circle on bot DM rows in the sidebar, and the network's online
