@@ -3,7 +3,7 @@ use std::time::Duration;
 use papo_testing::Wire;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::{Runtime, joined_room_runtime_with, lock};
+use super::{Runtime, joined_room_runtime_with, lock, set_harness_device_online};
 use crate::{
     EngineMessageKey, EngineRequest, EngineRequestEnvelope, EngineToUi, NetworkId, OpenRow,
     OpenScope, PeerPresence, paused_lookups::TYPING_PAUSE, state::DirectAvailability,
@@ -466,6 +466,24 @@ async fn joining_on_another_network_is_refused() {
             ..
         }]
     ));
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn an_offline_panel_answers_from_local_state_and_asks_nothing() {
+    let (runtime, _receiver, mut wire, _room) = joined_room_runtime_with(&["nico!n@host"]).await;
+    set_harness_device_online(&runtime.state, false);
+
+    assert_eq!(
+        answer(&runtime, "nic", OpenScope::Panel),
+        (vec![person("nico", None)], false)
+    );
+    assert_eq!(
+        answer(&runtime, "carol", OpenScope::Panel),
+        (Vec::new(), false)
+    );
+    tokio::time::advance(TYPING_PAUSE).await;
+
+    expect_marker_next(&runtime, &mut wire).await;
 }
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
