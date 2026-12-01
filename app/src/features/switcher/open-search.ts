@@ -14,9 +14,8 @@ export interface OpenResults {
 
 export interface OpenSearch {
   /**
-   * The rows answering the latest search. Until it is answered, and while a lookup could still add
-   * rows to an empty answer, the rows shown before stay, pending, so the list doesn't flash empty
-   * between keystrokes.
+   * The rows answering the latest search. Until it is answered, the previous answer in the same
+   * scope and network stays, marked pending; the omnibar holds its rows through an empty answer.
    */
   readonly results: Accessor<OpenResults | undefined>;
   search(networkId: number, query: string, scope: OpenScope): void;
@@ -63,14 +62,11 @@ export function createOpenSearch(
         message.type === "open_results" &&
         message.command_id === current.id
       ) {
-        setResults((shown) => ({
+        setResults({
           query: message.query,
-          rows:
-            message.rows.length === 0 && message.pending
-              ? (shown?.rows ?? [])
-              : message.rows,
+          rows: message.rows,
           pending: message.pending,
-        }));
+        });
       } else if (
         message.type === "open_sources_changed" &&
         message.network_id === current.networkId

@@ -88,7 +88,7 @@ describe("open search", () => {
     });
   });
 
-  it("keeps the rows shown until the answer, and while a lookup could still add to it", () => {
+  it("keeps the previous answer, pending, until the next one arrives", () => {
     const { answer, search } = harness();
     search.search(1, "car", "panel");
     answer("search-1", "car", [carol]);
@@ -102,7 +102,7 @@ describe("open search", () => {
     answer("search-2", "carx", [], true);
     expect(search.results()).toEqual({
       query: "carx",
-      rows: [carol],
+      rows: [],
       pending: true,
     });
 
