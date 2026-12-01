@@ -17,6 +17,18 @@ describe("listenForShellActions", () => {
     expect(run).toHaveBeenCalledWith("settings.open");
   });
 
+  it("closes the current conversation when the Mac app's ⌘W asks for it", () => {
+    const close = vi.fn();
+    const registry = new ActionRegistry({ "buffer.close": close }, "macos");
+    const context = { bufferCount: 0, listActive: false };
+    const target = new EventTarget();
+    listenForShellActions(target, (action) => registry.run(action, context));
+
+    dispatch(target, "buffer.close");
+
+    expect(close).toHaveBeenCalledWith(context);
+  });
+
   it("moves between conversations the same way as the keyboard chords", () => {
     const next = vi.fn();
     const previous = vi.fn();

@@ -14,6 +14,7 @@ export const messages = {
   "action.mute": "Mute conversation",
   "action.mute.menu": "Mute {title}",
   "action.network_server": "Open server messages",
+  "action.close_buffer": "Close conversation",
   "action.next_buffer": "Next buffer",
   "action.notify_level": "Change a channel's notifications",
   "action.notify_settings": "Notification settings",

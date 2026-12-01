@@ -3,6 +3,7 @@ import type { UiActionId } from "./action-registry";
 export const shellActionEvent = "weblounge:action";
 const shellMenuActions = [
   "settings.open",
+  "buffer.close",
   "buffer.next",
   "buffer.previous",
 ] as const satisfies readonly UiActionId[];

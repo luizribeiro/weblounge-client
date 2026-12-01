@@ -10,6 +10,7 @@ type JumpActionId = `buffer.jump-${JumpSlot}`;
 
 export type UiActionId =
   | JumpActionId
+  | "buffer.close"
   | "buffer.mark-read"
   | "buffer.next"
   | "buffer.open"
@@ -271,6 +272,10 @@ const specs: readonly ActionSpec[] = [
   {
     ...command("pane.show-buffer", t("action.show_buffer"), alwaysAvailable),
     surfaces: ["help"],
+  },
+  {
+    ...command("buffer.close", t("action.close_buffer"), alwaysAvailable),
+    surfaces: [],
   },
   command("buffer.previous", t("action.previous_buffer"), needsBuffers, [
     altKey("ArrowUp", "⌥↑", "Alt+↑", "desktop"),
