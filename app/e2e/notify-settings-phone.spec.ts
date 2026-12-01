@@ -96,7 +96,6 @@ test.describe("phone Settings → Notifications against local Ergo", () => {
       channelPage.getByRole("radio", { name: "Default" }),
     ).toBeChecked();
     await toggle(channelPage, `Mute ${irc.channel}`, false);
-    await nativeFeelAudit(page);
     await backToSettings(channelPage);
     await expect(exceptionRows(settings)).toHaveText([
       `${ops} Mentions only ›`,
@@ -114,15 +113,17 @@ test.describe("phone Settings → Notifications against local Ergo", () => {
     ).toHaveCount(0);
     await openNotifications(page, "Every message");
     const closedPage = await openException(settings, bender, "Muted");
-    await expect(
-      closedPage.getByText(`Open ${bender} to change more than this.`),
-    ).toBeVisible();
     await expect(closedPage.getByRole("radiogroup")).toHaveCount(0);
     await toggle(closedPage, `Mute ${bender}`, false);
-    await expect(
-      closedPage.getByRole("switch", { name: `Mute ${bender}` }),
-    ).toBeDisabled();
+    await toggle(closedPage, `Mute ${bender}`, true);
     await backToSettings(closedPage);
+    await expect(exceptionRows(settings)).toHaveText([
+      `${ops} Mentions only ›`,
+      `${bender} Muted ›`,
+    ]);
+    const reopened = await openException(settings, bender, "Muted");
+    await toggle(reopened, `Mute ${bender}`, false);
+    await backToSettings(reopened);
     await expect(exceptionRows(settings)).toHaveText([
       `${ops} Mentions only ›`,
     ]);

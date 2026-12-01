@@ -9,7 +9,6 @@ use weblounge_notify_rules::{FoldedName, KeyWrite, Refusal};
 use super::{RunningNetwork, RuntimeState, lock, rejected_command, send_events, spawn_task};
 use crate::{
     EngineMessageKey, EngineToUi, NetworkId,
-    name_key::NameKey,
     notify::{self, Edit, NetworkRules, NotifyChange, NotifyConversation, Source},
     storage::KvBackend,
 };
@@ -268,7 +267,7 @@ pub(super) fn change(
     else {
         return rejected_command(command_id, EngineMessageKey::NetworkNotFound);
     };
-    let edit = match edit_for(running, change) {
+    let edit = match edit_for(change) {
         Ok(edit) => edit,
         Err(message_key) => return rejected_command(command_id, message_key),
     };
@@ -328,24 +327,24 @@ fn apply_edit(
     Ok(publish(running))
 }
 
-fn edit_for(running: &RunningNetwork, change: &NotifyChange) -> Result<Edit, EngineMessageKey> {
-    let conversation = |buffer_id| {
-        running
-            .model
-            .name_key(buffer_id)
-            .ok_or(EngineMessageKey::NotifyConversationRequired)
-    };
+fn edit_for(change: &NotifyChange) -> Result<Edit, EngineMessageKey> {
     Ok(match change {
         NotifyChange::NetworkLevel { level } => Edit::NetworkLevel((*level).into()),
-        NotifyChange::ConversationLevel { buffer_id, level } => match conversation(*buffer_id)? {
-            NameKey::Channel(channel) => {
-                Edit::ChannelLevel(folded(channel.key())?, level.map(Into::into))
+        NotifyChange::ConversationLevel {
+            conversation,
+            level,
+        } => match conversation {
+            NotifyConversation::Channel { name } => {
+                Edit::ChannelLevel(folded(name)?, level.map(Into::into))
             }
-            NameKey::Direct(_) => return Err(EngineMessageKey::NotifyDirectLevel),
+            NotifyConversation::Direct { .. } => return Err(EngineMessageKey::NotifyDirectLevel),
         },
-        NotifyChange::Mute { buffer_id, muted } => match conversation(*buffer_id)? {
-            NameKey::Channel(channel) => Edit::ChannelMute(folded(channel.key())?, *muted),
-            NameKey::Direct(nick) => Edit::DirectMute(folded(nick.key())?, *muted),
+        NotifyChange::Mute {
+            conversation,
+            muted,
+        } => match conversation {
+            NotifyConversation::Channel { name } => Edit::ChannelMute(folded(name)?, *muted),
+            NotifyConversation::Direct { nick } => Edit::DirectMute(folded(nick)?, *muted),
         },
         NotifyChange::Reset { conversation } => match conversation {
             NotifyConversation::Channel { name } | NotifyConversation::Direct { nick: name } => {

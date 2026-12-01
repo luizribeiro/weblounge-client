@@ -6,7 +6,8 @@ use super::{Runtime, attach_shell, harness, lock, process_event, register_connec
 use crate::test_events::NextEvent;
 use crate::{
     BufferId, EngineMessageKey, EngineRequest, EngineRequestEnvelope, EngineToUi, NetworkId,
-    NotifyChange, NotifyLevel, NotifyRules, NotifySaveState, NotifySource, notify,
+    NotifyChange, NotifyConversation, NotifyLevel, NotifyRules, NotifySaveState, NotifySource,
+    notify,
 };
 
 const METADATA_CAPS: &[&str] = &["batch", "draft/metadata-2", "labeled-response"];
@@ -172,6 +173,14 @@ fn rejection(output: &[EngineToUi]) -> Option<EngineMessageKey> {
     }
 }
 
+fn channel(name: &str) -> NotifyConversation {
+    NotifyConversation::Channel { name: name.into() }
+}
+
+fn direct(nick: &str) -> NotifyConversation {
+    NotifyConversation::Direct { nick: nick.into() }
+}
+
 #[tokio::test]
 async fn without_the_token_rules_load_from_the_device_for_every_ui() {
     let mut session = Session::new();
@@ -231,7 +240,7 @@ async fn a_change_shows_at_once_and_is_saved_on_the_device() {
     session.rules().await;
     let random = session.join("#random").await;
     let output = session.change(NotifyChange::Mute {
-        buffer_id: random,
+        conversation: channel("#random"),
         muted: true,
     });
 
@@ -249,6 +258,32 @@ async fn a_change_shows_at_once_and_is_saved_on_the_device() {
 }
 
 #[tokio::test]
+async fn a_conversation_that_is_not_open_here_is_changed_by_its_name() {
+    let mut session = Session::new();
+    session.seed_device_rules("1 l=n").await;
+    session.connect("").await;
+    session.rules().await;
+
+    session.change(NotifyChange::Mute {
+        conversation: direct("bender"),
+        muted: true,
+    });
+    session.change(NotifyChange::ConversationLevel {
+        conversation: channel("#elsewhere"),
+        level: Some(NotifyLevel::Mentions),
+    });
+    session.rules_saved().await;
+    assert_eq!(session.device_rules().await, "1 l=n m=#elsewhere q=bender");
+
+    session.change(NotifyChange::Mute {
+        conversation: direct("bender"),
+        muted: false,
+    });
+    session.rules_saved().await;
+    assert_eq!(session.device_rules().await, "1 l=n m=#elsewhere");
+}
+
+#[tokio::test]
 async fn changes_the_rules_cannot_hold_are_refused_with_a_typed_error() {
     let channels: Vec<String> = (0..27).map(|n| format!("#channel-{n:02}")).collect();
     let mut session = Session::new();
@@ -257,48 +292,26 @@ async fn changes_the_rules_cannot_hold_are_refused_with_a_typed_error() {
         .await;
     session.connect("").await;
     session.rules().await;
-    let random = session.join("#random").await;
-    let server = lock(&session.runtime.state)
-        .network
-        .as_ref()
-        .map(|running| running.model.server_buffer_id())
-        .expect("network runs");
-    let alice = session
-        .client
-        .snapshot()
-        .name_rules()
-        .expect("name rules")
-        .nick("alice");
-    let alice = lock(&session.runtime.state)
-        .network
-        .as_mut()
-        .map(|running| {
-            let snapshot = running.client.snapshot();
-            running
-                .model
-                .open_direct(alice, crate::state::DirectAvailability::Pending, &snapshot)
-                .0
-        })
-        .expect("network runs");
+    session.join("#random").await;
 
     for (change, refusal) in [
         (
             NotifyChange::Mute {
-                buffer_id: random,
+                conversation: channel("#random"),
                 muted: true,
             },
             EngineMessageKey::NotifyRulesFull,
         ),
         (
             NotifyChange::ConversationLevel {
-                buffer_id: alice,
+                conversation: direct("alice"),
                 level: Some(NotifyLevel::Every),
             },
             EngineMessageKey::NotifyDirectLevel,
         ),
         (
             NotifyChange::Mute {
-                buffer_id: server,
+                conversation: channel("#a b"),
                 muted: true,
             },
             EngineMessageKey::NotifyConversationRequired,
@@ -317,10 +330,10 @@ async fn with_the_token_rules_live_in_the_server_key_and_follow_other_sessions()
     let mut session = Session::new();
     session.connect_with_server_rules("1 l=m q=#random").await;
     let loaded = session.rules().await;
-    let ops = session.join("#ops").await;
+    session.join("#ops").await;
 
     session.change(NotifyChange::Mute {
-        buffer_id: ops,
+        conversation: channel("#ops"),
         muted: true,
     });
     let first = session.sent("METADATA * SET").await;
@@ -373,9 +386,9 @@ async fn a_rate_limited_write_stays_shown_and_is_retried_after_a_backoff() {
     let mut session = Session::new();
     session.connect_with_server_rules("1 l=a").await;
     session.rules().await;
-    let ops = session.join("#ops").await;
+    session.join("#ops").await;
     session.change(NotifyChange::Mute {
-        buffer_id: ops,
+        conversation: channel("#ops"),
         muted: true,
     });
     let throttled = session.sent("METADATA * SET").await;

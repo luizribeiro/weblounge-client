@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use weblounge_notify_rules::{Level, Outcome};
 
-use crate::{BufferId, EngineMessageKey, name_key::NameKey};
+use crate::{EngineMessageKey, name_key::NameKey};
 
 /// How much a network or a conversation notifies.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
@@ -168,17 +168,17 @@ pub enum NotifyChange {
         /// The new level.
         level: NotifyLevel,
     },
-    /// Give a channel its own level, or none to follow the network.
+    /// Give a channel its own level, or none to follow the network, open here or not.
     ConversationLevel {
-        /// The channel's buffer.
-        buffer_id: BufferId,
+        /// The channel.
+        conversation: NotifyConversation,
         /// The new level.
         level: Option<NotifyLevel>,
     },
-    /// Mute or unmute a channel or direct message.
+    /// Mute or unmute a channel or direct message, open here or not.
     Mute {
-        /// The conversation's buffer.
-        buffer_id: BufferId,
+        /// The conversation.
+        conversation: NotifyConversation,
         /// Whether to mute.
         muted: bool,
     },
@@ -195,16 +195,35 @@ mod tests {
     use weblounge_notify_rules::Level;
 
     use super::{NotifyChange, NotifyConversation, NotifyLevel, NotifySaveState};
-    use crate::{BufferId, EngineMessageKey};
+    use crate::EngineMessageKey;
 
     #[test]
     fn changes_use_the_documented_wire_shape() {
         let changes = [
             (
-                json!({ "kind": "conversation_level", "buffer_id": 4, "level": null }),
+                json!({
+                    "kind": "conversation_level",
+                    "conversation": { "kind": "channel", "name": "#ops" },
+                    "level": null
+                }),
                 NotifyChange::ConversationLevel {
-                    buffer_id: BufferId(4),
+                    conversation: NotifyConversation::Channel {
+                        name: "#ops".into(),
+                    },
                     level: None,
+                },
+            ),
+            (
+                json!({
+                    "kind": "mute",
+                    "conversation": { "kind": "direct", "nick": "bender" },
+                    "muted": true
+                }),
+                NotifyChange::Mute {
+                    conversation: NotifyConversation::Direct {
+                        nick: "bender".into(),
+                    },
+                    muted: true,
                 },
             ),
             (

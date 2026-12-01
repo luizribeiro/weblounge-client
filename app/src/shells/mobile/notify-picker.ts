@@ -31,9 +31,7 @@ export interface NotifySubject {
   readonly muted: boolean;
   readonly networkLevel: NotifyLevel;
   readonly source: NotifySource;
-  /** Changes go by buffer while the conversation is open here. */
-  readonly bufferId: number | undefined;
-  readonly conversation: NotifyConversation | undefined;
+  readonly conversation: NotifyConversation;
 }
 
 export type NotifyPick =
@@ -59,24 +57,13 @@ export function notifySubject(
     : undefined;
 }
 
-/**
- * Open here, a change names the buffer. Otherwise only the engine's Reset names a conversation,
- * so the choices that leave it following the network, unmuted, are the ones that can apply.
- */
 export function pickChange(
-  subject: NotifySubject,
+  { conversation }: NotifySubject,
   pick: NotifyPick,
-): NotifyChange | undefined {
-  const { bufferId, conversation } = subject;
-  if (bufferId !== undefined)
-    return pick.kind === "level"
-      ? { kind: "conversation_level", buffer_id: bufferId, level: pick.level }
-      : { kind: "mute", buffer_id: bufferId, muted: pick.muted };
-  const level = pick.kind === "level" ? pick.level : subject.level;
-  const muted = pick.kind === "mute" ? pick.muted : subject.muted;
-  return level === null && !muted && conversation !== undefined
-    ? { kind: "reset", conversation }
-    : undefined;
+): NotifyChange {
+  return pick.kind === "level"
+    ? { kind: "conversation_level", conversation, level: pick.level }
+    : { kind: "mute", conversation, muted: pick.muted };
 }
 
 function openSubject(
@@ -100,8 +87,7 @@ function openSubject(
     muted: buffer.notify.muted,
     networkLevel: networkLevel(network.rules),
     source: network.rules.source,
-    bufferId: buffer.id,
-    conversation: undefined,
+    conversation: buffer.notify.conversation,
   };
 }
 
@@ -124,7 +110,6 @@ function closedSubject(
     muted: exception?.muted ?? false,
     networkLevel: networkLevel(network.rules),
     source: network.rules.source,
-    bufferId: undefined,
     conversation: target.conversation,
   };
 }

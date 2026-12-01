@@ -323,7 +323,6 @@ export const messages = {
   "mobile.filter.unread": "Unread",
   "mobile.leave_target": "Leave {title}",
   "mobile.back": "Back",
-  "mobile.notify.closed": "Open {title} to change more than this.",
   "mobile.notify.default_detail": "{level}, from Settings",
   "mobile.notify.mentions_detail": "When someone says your nick",
   "mobile.notify.mute_detail.channel":

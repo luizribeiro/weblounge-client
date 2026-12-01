@@ -56,13 +56,8 @@ export function MobileNotifyPicker(props: MobileNotifyPickerProps) {
       ? undefined
       : controlNote(network, "exceptions");
   };
-  const unavailable = (shown: NotifySubject, pick: NotifyPick) =>
-    pickChange(shown, pick) === undefined;
-  const choose = (shown: NotifySubject, pick: NotifyPick) => {
-    const change = pickChange(shown, pick);
-    if (change !== undefined)
-      void props.notify?.onChange(shown.networkId, change);
-  };
+  const choose = (shown: NotifySubject, pick: NotifyPick) =>
+    void props.notify?.onChange(shown.networkId, pickChange(shown, pick));
   const detailId = (level: NotifyLevel | null) =>
     `${choicesId}-${level ?? "default"}`;
   const levelDetail = (shown: NotifySubject, level: NotifyLevel | null) => {
@@ -111,10 +106,6 @@ export function MobileNotifyPicker(props: MobileNotifyPickerProps) {
                         aria-label={notifyChoiceLabel(level)}
                         checked={shown().level === level}
                         class="visually-hidden"
-                        disabled={
-                          shown().level !== level &&
-                          unavailable(shown(), { kind: "level", level })
-                        }
                         name={choicesId}
                         onChange={() =>
                           choose(shown(), { kind: "level", level })
@@ -152,10 +143,6 @@ export function MobileNotifyPicker(props: MobileNotifyPickerProps) {
               <SettingSwitch
                 checked={shown().muted}
                 describedBy={muteDetailId}
-                disabled={unavailable(shown(), {
-                  kind: "mute",
-                  muted: !shown().muted,
-                })}
                 labelledBy={muteId}
                 onChange={(muted) => choose(shown(), { kind: "mute", muted })}
               />
@@ -163,11 +150,6 @@ export function MobileNotifyPicker(props: MobileNotifyPickerProps) {
             <p class={styles.note}>
               {t(`mobile.notify.source.${shown().source}`)}
             </p>
-            <Show when={shown().bufferId === undefined}>
-              <p class={styles.note}>
-                {t("mobile.notify.closed", { title: shown().title })}
-              </p>
-            </Show>
             <div class={styles.status}>
               <SettingStatus id={noteId} note={note()} />
             </div>

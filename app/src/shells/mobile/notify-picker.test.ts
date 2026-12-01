@@ -20,7 +20,7 @@ const ops: BufferProjection = {
   unread: 0,
   mentions: 0,
   notify: {
-    conversation: { kind: "channel", name: "#test" },
+    conversation: { kind: "channel", name: "#ops" },
     effective: "mentions",
     set: "mentions",
     network: "every",
@@ -46,8 +46,7 @@ const openOps: NotifySubject = {
   muted: false,
   networkLevel: "nothing",
   source: "device",
-  bufferId: 7,
-  conversation: undefined,
+  conversation: { kind: "channel", name: "#ops" },
 };
 
 describe("notifySubject", () => {
@@ -79,8 +78,8 @@ describe("notifySubject", () => {
         },
         [bracketed],
         networks,
-      )?.bufferId,
-    ).toBe(7);
+      )?.title,
+    ).toBe("#[Ops]");
   });
 
   it("reads a closed conversation's exception by name", () => {
@@ -102,7 +101,6 @@ describe("notifySubject", () => {
       muted: true,
       networkLevel: "nothing",
       source: "device",
-      bufferId: undefined,
       conversation: mutedBender.conversation,
     });
   });
@@ -137,45 +135,18 @@ describe("notifySubject", () => {
 });
 
 describe("pickChange", () => {
-  it("changes an open conversation by its buffer", () => {
+  it("names the conversation, open here or not", () => {
     expect(pickChange(openOps, { kind: "level", level: null })).toEqual({
       kind: "conversation_level",
-      buffer_id: 7,
+      conversation: { kind: "channel", name: "#ops" },
       level: null,
     });
-    expect(pickChange(openOps, { kind: "mute", muted: true })).toEqual({
-      kind: "mute",
-      buffer_id: 7,
-      muted: true,
-    });
-  });
-
-  it("resets a closed conversation only when the choice leaves no exception", () => {
-    const closedOps: NotifySubject = {
-      ...openOps,
-      bufferId: undefined,
-      conversation: opsOnMentions.conversation,
-    };
-    const reset = { kind: "reset", conversation: opsOnMentions.conversation };
-    expect(pickChange(closedOps, { kind: "level", level: null })).toEqual(
-      reset,
-    );
-    expect(
-      pickChange(closedOps, { kind: "level", level: "nothing" }),
-    ).toBeUndefined();
-    expect(
-      pickChange(closedOps, { kind: "mute", muted: true }),
-    ).toBeUndefined();
-
-    const mutedClosed = { ...closedOps, level: null, muted: true };
-    expect(pickChange(mutedClosed, { kind: "mute", muted: false })).toEqual(
-      reset,
-    );
+    const bender = { kind: "direct", nick: "bender" } as const;
     expect(
       pickChange(
-        { ...mutedClosed, level: "every" },
-        { kind: "mute", muted: false },
+        { ...openOps, kind: "direct", conversation: bender },
+        { kind: "mute", muted: true },
       ),
-    ).toBeUndefined();
+    ).toEqual({ kind: "mute", conversation: bender, muted: true });
   });
 });

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { NotifyChange } from "../src/engine/generated/NotifyChange";
+import type { NotifyConversation } from "../src/engine/generated/NotifyConversation";
 import type { IrcTestAccount } from "./irc-fixture";
 import { expectSettled } from "./settled";
 import { sendEngineRequest } from "./tracked-engine-worker";
@@ -8,7 +9,7 @@ type ConversationKind = "mute" | "conversation_level";
 type ConversationChange = {
   [K in ConversationKind]: Omit<
     Extract<NotifyChange, { kind: K }>,
-    "buffer_id"
+    "conversation"
   >;
 }[ConversationKind];
 
@@ -124,15 +125,19 @@ export async function addExceptions(
   irc: IrcTestAccount,
   { ops, bender }: NotifyConversations,
 ): Promise<string[]> {
-  await changeConversationNotify(page, irc.channel, {
+  await changeConversationNotify(page, channel(irc.channel), {
     kind: "mute",
     muted: true,
   });
-  await changeConversationNotify(page, ops, {
+  await changeConversationNotify(page, channel(ops), {
     kind: "conversation_level",
     level: "mentions",
   });
-  await changeConversationNotify(page, bender, { kind: "mute", muted: true });
+  await changeConversationNotify(
+    page,
+    { kind: "direct", nick: bender },
+    { kind: "mute", muted: true },
+  );
   return [
     `${ops}Mentions onlyReset`,
     `${irc.channel}MutedReset`,
@@ -146,28 +151,23 @@ export function exceptionRows(settings: Locator): Locator {
     .getByRole("listitem");
 }
 
+/** The fixture's names are already lowercase, which is how the rules name them. */
+function channel(name: string): NotifyConversation {
+  return { kind: "channel", name };
+}
+
 async function changeConversationNotify(
   page: Page,
-  title: string,
+  conversation: NotifyConversation,
   change: ConversationChange,
 ): Promise<void> {
   const networkId = await waitForNotifyRules(page);
-  const label = JSON.stringify(title);
-  const labelPrefix = JSON.stringify(`${title},`);
-  const bufferId = Number(
-    await page
-      .locator(
-        `[data-buffer-id][aria-label=${label}], [data-buffer-id][aria-label^=${labelPrefix}]`,
-      )
-      .first()
-      .getAttribute("data-buffer-id"),
-  );
   await sendEngineRequest(
     page,
     {
       type: "change_notify",
       network_id: networkId,
-      change: { ...change, buffer_id: bufferId },
+      change: { ...change, conversation },
     },
     "command_result",
   );

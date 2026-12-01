@@ -7,7 +7,7 @@ use crate::{
     BufferId, EngineMessageKey, EngineToUi,
     commands::Command,
     name_key::NameKey,
-    notify::{NotifyChange, NotifyLevel},
+    notify::{NotifyChange, NotifyConversation, NotifyLevel},
 };
 
 /// What `/mute`, `/unmute` and `/notify` change (design 41).
@@ -49,17 +49,29 @@ pub(in crate::runtime) fn run(
         let Some(running) = guard.network.as_ref() else {
             return rejected_command(command_id, EngineMessageKey::NetworkNotFound);
         };
-        let buffer_id = conversation
+        let Some(buffer_id) = conversation
             .as_deref()
-            .map_or(Some(typed_in), |name| named_buffer(running, name));
-        buffer_id.map(|buffer_id| (running.model.id(), buffer_id))
+            .map_or(Some(typed_in), |name| named_buffer(running, name))
+        else {
+            return rejected_command(command_id, EngineMessageKey::NotifyConversationNotOpen);
+        };
+        running
+            .model
+            .name_key(buffer_id)
+            .map(|key| (running.model.id(), NotifyConversation::from(key)))
     };
-    let Some((network_id, buffer_id)) = target else {
-        return rejected_command(command_id, EngineMessageKey::NotifyConversationNotOpen);
+    let Some((network_id, conversation)) = target else {
+        return rejected_command(command_id, EngineMessageKey::NotifyConversationRequired);
     };
     let change = match command {
-        NotifyCommand::Mute(muted) => NotifyChange::Mute { buffer_id, muted },
-        NotifyCommand::Level(level) => NotifyChange::ConversationLevel { buffer_id, level },
+        NotifyCommand::Mute(muted) => NotifyChange::Mute {
+            conversation,
+            muted,
+        },
+        NotifyCommand::Level(level) => NotifyChange::ConversationLevel {
+            conversation,
+            level,
+        },
     };
     super::change(state, outbound, command_id, network_id, &change)
 }

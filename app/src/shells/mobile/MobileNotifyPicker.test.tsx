@@ -23,7 +23,7 @@ const ops: BufferProjection = {
   unread: 0,
   mentions: 0,
   notify: {
-    conversation: { kind: "channel", name: "#test" },
+    conversation: { kind: "channel", name: "#ops" },
     effective: "every",
     set: null,
     network: "every",
@@ -37,7 +37,7 @@ const bender: BufferProjection = {
   kind: "direct",
   title: "bender",
   notify: {
-    conversation: { kind: "channel", name: "#test" },
+    conversation: { kind: "direct", nick: "bender" },
     effective: "every",
     set: null,
     network: "every",
@@ -97,7 +97,7 @@ describe("MobileNotifyPicker", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Mentions only" }));
     expect(onChange).toHaveBeenCalledWith(1, {
       kind: "conversation_level",
-      buffer_id: 7,
+      conversation: ops.notify?.conversation,
       level: "mentions",
     });
   });
@@ -112,7 +112,7 @@ describe("MobileNotifyPicker", () => {
     fireEvent.click(mute);
     expect(onChange).toHaveBeenCalledWith(1, {
       kind: "mute",
-      buffer_id: 7,
+      conversation: ops.notify?.conversation,
       muted: true,
     });
     expect(screen.getByText("Applies on all your devices.")).toBeVisible();
@@ -145,7 +145,7 @@ describe("MobileNotifyPicker", () => {
     );
   });
 
-  it("unmutes a closed DM's exception by resetting it", () => {
+  it("mutes and unmutes a closed DM's exception by its name", () => {
     const { onChange, setRules } = setup(
       {
         kind: "exception",
@@ -155,18 +155,22 @@ describe("MobileNotifyPicker", () => {
       { buffers: [ops], rules: notifyRules({ exceptions: [mutedBender] }) },
     );
 
-    expect(
-      screen.getByText("Open bender to change more than this."),
-    ).toBeVisible();
-    fireEvent.click(screen.getByRole("switch", { name: "Mute bender" }));
-    expect(onChange).toHaveBeenCalledWith(1, {
-      kind: "reset",
+    const mute = screen.getByRole("switch", { name: "Mute bender" });
+    expect(mute).toBeChecked();
+    fireEvent.click(mute);
+    expect(onChange).toHaveBeenLastCalledWith(1, {
+      kind: "mute",
       conversation: mutedBender.conversation,
+      muted: false,
     });
 
     setRules(notifyRules());
-    const mute = screen.getByRole("switch", { name: "Mute bender" });
     expect(mute).not.toBeChecked();
-    expect(mute).toBeDisabled();
+    fireEvent.click(mute);
+    expect(onChange).toHaveBeenLastCalledWith(1, {
+      kind: "mute",
+      conversation: mutedBender.conversation,
+      muted: true,
+    });
   });
 });

@@ -9,7 +9,11 @@ import {
 import type { NotifySettings } from "../../features/settings/notify-settings";
 import { createNotifyFeedback } from "./notify-feedback";
 
-const mute = { kind: "mute", buffer_id: 4, muted: true } as const;
+const mute = {
+  kind: "mute",
+  conversation: { kind: "channel", name: "#ops" },
+  muted: true,
+} as const;
 
 function setup(refusal?: EngineMessageKey) {
   const onChange = vi.fn(async () => refusal);

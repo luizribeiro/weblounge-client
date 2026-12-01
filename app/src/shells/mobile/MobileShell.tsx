@@ -318,7 +318,8 @@ export function MobileShell(props: MobileShellProps) {
   const toggleMute = (buffer: BufferProjection) => {
     if (buffer.notify === undefined) return;
     const muted = !buffer.notify.muted;
-    const change = { kind: "mute", buffer_id: buffer.id, muted } as const;
+    const { conversation } = buffer.notify;
+    const change = { kind: "mute", conversation, muted } as const;
     void sendNotifyChange(buffer.network_id, change).then((accepted) => {
       if (!accepted) return;
       setNotifyAnnouncement(

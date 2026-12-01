@@ -930,7 +930,7 @@ it.each([
       kind: "channel",
       title: "#room",
       notify: {
-        conversation: { kind: "channel", name: "#test" },
+        conversation: { kind: "channel", name: "#room" },
         effective: "every",
         set: null,
         network: "every",
@@ -958,7 +958,7 @@ it.each([
 
     expect(onChange).toHaveBeenCalledWith(1, {
       kind: "mute",
-      buffer_id: 3,
+      conversation: { kind: "channel", name: "#room" },
       muted: next,
     });
     expect(await screen.findByText(announcement)).toHaveAttribute(
@@ -979,7 +979,7 @@ it("shows why the engine refused a mute from the swipe", async () => {
     kind: "channel",
     title: "#room",
     notify: {
-      conversation: { kind: "channel", name: "#test" },
+      conversation: { kind: "channel", name: "#room" },
       effective: "every",
       set: null,
       network: "every",
@@ -1036,7 +1036,7 @@ it("opens a channel's Notifications page from its details and goes back to the c
     kind: "channel",
     title: "#room",
     notify: {
-      conversation: { kind: "channel", name: "#test" },
+      conversation: { kind: "channel", name: "#room" },
       effective: "every",
       set: "mentions",
       network: "every",
@@ -1071,7 +1071,7 @@ it("opens a channel's Notifications page from its details and goes back to the c
   fireEvent.click(screen.getByRole("radio", { name: "Nothing" }));
   expect(onChange).toHaveBeenCalledWith(1, {
     kind: "conversation_level",
-    buffer_id: 3,
+    conversation: { kind: "channel", name: "#room" },
     level: "nothing",
   });
 
@@ -1093,7 +1093,7 @@ it("leaves a channel's Notifications page when the channel goes", async () => {
     kind: "channel",
     title: "#room",
     notify: {
-      conversation: { kind: "channel", name: "#test" },
+      conversation: { kind: "channel", name: "#room" },
       effective: "every",
       set: null,
       network: "every",
