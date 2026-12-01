@@ -15,6 +15,10 @@ Releases and deploys follow `docs/RELEASING.md`.
 - Next: buffer events 6, 8, 9 (F1).
 
 ### In progress
+- Mac app ⌘W closes the current conversation (branch `mac-cmd-w-close-conversation`; design 14
+  "Closing the current conversation", design 27). Page and wrapper are built. The page must reach
+  beta before a wrapper release, because an older page ignores `buffer.close`, so ⌘W would do
+  nothing. Open: CI, the built-app manual check after the beta deploy, and a desktop release.
 - Four new themes: Modern, Terminal, Retro and Black (OLED pitch black); each sets `viewerScrim`
   to `rgba(0,0,0,.92)`. Design 08, design 29.
 - Bot icon instead of the presence circle on bot DM rows in the sidebar, and the network's online
