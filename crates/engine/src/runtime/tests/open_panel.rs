@@ -380,3 +380,78 @@ async fn a_network_that_filters_by_mask_is_searched_after_a_pause_and_never_list
     tokio::time::advance(TYPING_PAUSE).await;
     expect_marker_next(&runtime, &mut wire).await;
 }
+
+fn join_channel(runtime: &Runtime, channel: &str) -> Vec<EngineToUi> {
+    runtime.request(EngineRequestEnvelope {
+        id: "join".into(),
+        request: EngineRequest::JoinChannel {
+            network_id: NetworkId(1),
+            channel: channel.into(),
+        },
+    })
+}
+
+#[tokio::test]
+async fn joining_a_channel_already_joined_only_focuses_it() {
+    let (runtime, _receiver, mut wire, room) = joined_room_runtime_with(&[]).await;
+
+    assert!(matches!(
+        &join_channel(&runtime, "#ROOM")[..],
+        [
+            EngineToUi::FocusBufferRequested { command_id, buffer_id },
+            EngineToUi::CommandResult { id },
+        ] if command_id == "join" && *buffer_id == room && id == "join"
+    ));
+    expect_marker_next(&runtime, &mut wire).await;
+}
+
+#[tokio::test]
+async fn joining_a_listed_channel_joins_and_then_focuses_it() {
+    let (runtime, mut receiver, mut wire, room) = joined_room_runtime_with(&[]).await;
+
+    assert!(join_channel(&runtime, "#music").is_empty());
+    assert_eq!(wire.next_sent().await, "JOIN #music");
+    wire.server(":weblounge!u@host JOIN #music").await;
+    wire.server(":offline.test 353 weblounge = #music :weblounge mel")
+        .await;
+    wire.server(":offline.test 366 weblounge #music :End of NAMES")
+        .await;
+
+    let focused = loop {
+        match receiver.recv().await {
+            Some(EngineToUi::FocusBufferRequested {
+                command_id,
+                buffer_id,
+            }) if command_id == "join" => {
+                break buffer_id;
+            }
+            Some(_) => {}
+            None => panic!("engine output closed before the join landed"),
+        }
+    };
+    assert_ne!(focused, room);
+    assert!(
+        rows(&runtime, "#music")
+            .iter()
+            .any(|row| matches!(row, OpenRow::Joined { buffer_id, .. } if *buffer_id == focused))
+    );
+}
+
+#[tokio::test]
+async fn joining_on_another_network_is_refused() {
+    let (runtime, _receiver, _wire, _room) = joined_room_runtime_with(&[]).await;
+
+    assert!(matches!(
+        &runtime.request(EngineRequestEnvelope {
+            id: "join".into(),
+            request: EngineRequest::JoinChannel {
+                network_id: NetworkId(9),
+                channel: "#music".into(),
+            },
+        })[..],
+        [EngineToUi::CommandRejected {
+            message_key: EngineMessageKey::NetworkNotFound,
+            ..
+        }]
+    ));
+}

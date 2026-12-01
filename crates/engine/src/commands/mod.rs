@@ -18,6 +18,7 @@ pub use spec::{
     CommandArgumentKind, CommandArgumentSpec, CommandPermission, CommandRegistry,
     CommandRequirement, CommandSpec, CommandSurface, ConfirmPolicy,
 };
+pub(crate) use values::ChannelList;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[allow(

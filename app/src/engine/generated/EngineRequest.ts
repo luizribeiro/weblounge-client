@@ -275,7 +275,15 @@ query: string,
 /**
  * Which omnibar asks.
  */
-scope: OpenScope, } | { "type": "open_direct",
+scope: OpenScope, } | { "type": "join_channel",
+/**
+ * Network to join on.
+ */
+network_id: NetworkId,
+/**
+ * Channel name, with its prefix.
+ */
+channel: string, } | { "type": "open_direct",
 /**
  * Network containing the member.
  */

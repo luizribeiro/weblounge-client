@@ -542,6 +542,10 @@ impl Runtime {
                 nick,
                 focus,
             } => self.open_direct(envelope.id, network_id, nick, focus),
+            EngineRequest::JoinChannel {
+                network_id,
+                channel,
+            } => self.join_channel(envelope.id, network_id, channel),
             EngineRequest::SearchOpen {
                 network_id,
                 query,
@@ -1004,6 +1008,23 @@ impl Runtime {
             running.model.remember_command(name);
         }
         self.run_command(id, buffer_id, parsed, reply_to)
+    }
+
+    /// `/join` for one channel named in the open panel (design 42).
+    fn join_channel(&self, id: String, network_id: NetworkId, channel: String) -> Vec<EngineToUi> {
+        let Some(server_buffer) = lock(&self.state)
+            .network
+            .as_ref()
+            .filter(|running| running.model.id() == network_id)
+            .map(|running| running.model.server_buffer_id())
+        else {
+            return rejected_command(id, EngineMessageKey::NetworkNotFound);
+        };
+        let join = Command::Join {
+            channels: commands::ChannelList(vec![channel]),
+            keys: None,
+        };
+        self.submit_command(id, server_buffer, Ok(join), None, None)
     }
 
     fn run_command(

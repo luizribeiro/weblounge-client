@@ -1314,6 +1314,13 @@ pub enum EngineRequest {
         /// Which omnibar asks.
         scope: OpenScope,
     },
+    /// Join a channel by name, or only focus it when already joined: `/join` without the text.
+    JoinChannel {
+        /// Network to join on.
+        network_id: NetworkId,
+        /// Channel name, with its prefix.
+        channel: String,
+    },
     /// Open or focus a direct conversation without sending a message.
     OpenDirect {
         /// Network containing the member.
