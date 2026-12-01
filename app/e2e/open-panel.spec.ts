@@ -152,6 +152,39 @@ test.describe("open a conversation against local Ergo", () => {
     await expect(search).toHaveValue("+");
   });
 
+  test("keeps the dialog and a filled list while a typed plus enters open mode", async ({
+    page,
+    irc,
+  }) => {
+    const listed = irc.channelNamed("listed");
+    await irc.peer("host", [listed]);
+    await installNativeFeelInstrumentation(page);
+    await page.goto(irc.url());
+    await expectSettled(page, { conversation: irc.channel });
+
+    await page.keyboard.press("Control+K");
+    const jump = page.getByRole("combobox", { name: "Jump to" });
+    await expect(jump).toBeFocused();
+    await expect(
+      page.getByRole("listbox", { name: "Conversations" }).getByRole("option"),
+    ).not.toHaveCount(0);
+    await watchOmnibar(page);
+
+    await jump.press("+");
+    await expect(
+      panelResults(page).getByRole("option", {
+        name: new RegExp(`^${listed}`, "u"),
+      }),
+    ).toBeVisible();
+    await expect(panelResults(page)).toHaveAttribute("aria-busy", "false");
+    expect(await omnibarChanges(page)).toEqual({
+      dialogReplaced: false,
+      listReplaced: false,
+      emptyListLabels: [],
+    });
+    await nativeFeelAudit(page);
+  });
+
   test("suggests online channel members but not someone whose DM is open", async ({
     page,
     irc,
@@ -210,6 +243,48 @@ async function openPanel(page: Page, chord: string): Promise<Locator> {
   await expect(query).toBeFocused();
   await expect(query).toHaveValue("+");
   return query;
+}
+
+interface OmnibarChanges {
+  readonly dialogReplaced: boolean;
+  readonly listReplaced: boolean;
+  readonly emptyListLabels: readonly string[];
+}
+
+/** Checks the omnibar after every DOM change, before the browser can paint it. */
+async function watchOmnibar(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    const list = document.getElementById("omnibar-results");
+    const changes = {
+      dialogReplaced: false,
+      listReplaced: false,
+      emptyListLabels: [] as string[],
+    };
+    const observer = new MutationObserver(() => {
+      const current = document.getElementById("omnibar-results");
+      if (document.querySelector('[role="dialog"]') !== dialog)
+        changes.dialogReplaced = true;
+      if (current !== list) changes.listReplaced = true;
+      if (current?.childElementCount === 0)
+        changes.emptyListLabels.push(current.getAttribute("aria-label") ?? "");
+    });
+    observer.observe(document.body, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+    Reflect.set(window, "__omnibarChanges", changes);
+    Reflect.set(window, "__omnibarObserver", observer);
+  });
+}
+
+async function omnibarChanges(page: Page): Promise<OmnibarChanges> {
+  return page.evaluate(() => {
+    const observer = Reflect.get(window, "__omnibarObserver");
+    if (observer instanceof MutationObserver) observer.disconnect();
+    return Reflect.get(window, "__omnibarChanges") as OmnibarChanges;
+  });
 }
 
 function composer(page: Page, conversation: string): Locator {

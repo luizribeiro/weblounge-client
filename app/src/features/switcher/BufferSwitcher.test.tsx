@@ -256,6 +256,7 @@ function renderOpen(
   initialMode: "buffers" | "open" = "open",
 ) {
   const openRow = vi.fn<(row: OpenRow) => void>();
+  const opened = vi.fn<(bufferId: number) => void>();
   render(() => (
     <BufferSwitcher
       actions={[]}
@@ -263,7 +264,7 @@ function renderOpen(
       initialMode={initialMode}
       networks={networks}
       onDismiss={() => {}}
-      onOpen={() => {}}
+      onOpen={opened}
       onOpenRow={openRow}
       onRunAction={() => false}
       openNetworkId={1}
@@ -272,7 +273,7 @@ function renderOpen(
       recentBufferIds={[]}
     />
   ));
-  return { input: () => screen.getByRole("combobox"), openRow };
+  return { input: () => screen.getByRole("combobox"), opened, openRow };
 }
 
 it("opens with a plus typed and asks the engine on every change", () => {
@@ -359,6 +360,49 @@ it("says nothing matches only once no lookup can add a row", () => {
   expect(screen.queryByRole("option")).toBeNull();
   expect(screen.getByRole("listbox")).toHaveTextContent("Nothing matches");
   expect(screen.getByRole("status")).toHaveTextContent("Nothing matches");
+});
+
+it("keeps Jump to's rows, inert, until a typed plus has open rows to show", () => {
+  const harness = openHarness();
+  const { input, opened, openRow } = renderOpen(harness, "buffers");
+  const dialog = screen.getByRole("dialog");
+  fireEvent.input(input(), { target: { value: "+" } });
+
+  expect(screen.getByRole("dialog", { name: "Open a conversation" })).toBe(
+    dialog,
+  );
+  expect(screen.getByRole("listbox")).toHaveAttribute("aria-busy", "true");
+  harness.answer([], true);
+  const general = screen.getByRole("option", { name: /^#general/u });
+  expect(screen.getByRole("status").textContent).toBe("");
+  fireEvent.keyDown(input(), { key: "Enter" });
+  fireEvent.click(general);
+  expect(opened).not.toHaveBeenCalled();
+
+  harness.answer(openRows.slice(0, 1), true);
+  expect(screen.queryByRole("option", { name: /^#general/u })).toBeNull();
+  fireEvent.keyDown(input(), { key: "Enter" });
+  expect(openRow).toHaveBeenCalledWith(openRows[0]);
+});
+
+it("keeps the last matches, inert, while Jump to falls through", () => {
+  const harness = openHarness();
+  const { input, opened } = renderOpen(harness, "buffers");
+  fireEvent.input(input(), { target: { value: "gener" } });
+  fireEvent.input(input(), { target: { value: "genex" } });
+
+  expect(harness.asked()).toEqual([["genex", "switcher"]]);
+  expect(
+    screen.getByRole("option", { name: /^#general/u }),
+  ).toBeInTheDocument();
+  fireEvent.keyDown(input(), { key: "Enter" });
+  expect(opened).not.toHaveBeenCalled();
+
+  harness.answer([]);
+  expect(screen.queryByRole("option")).toBeNull();
+  expect(screen.getByRole("listbox")).toHaveTextContent(
+    "No matching conversations.",
+  );
 });
 
 it("falls through to people and channels when nothing open matches", () => {

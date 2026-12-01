@@ -57,6 +57,23 @@ interface BufferSwitcherProps {
   readonly onRunAction: (actionId: ActionId) => boolean;
 }
 
+interface OmnibarRows {
+  readonly actions: readonly ActionEntry[];
+  readonly buffers: readonly SwitcherBuffer[];
+  readonly openRows: readonly OpenRow[];
+}
+
+interface ShownRows {
+  readonly rows: OmnibarRows;
+  /** Rows kept from an earlier query until a pending lookup answers it; they don't open. */
+  readonly held: boolean;
+}
+
+const noRows: ShownRows = {
+  rows: { actions: [], buffers: [], openRows: [] },
+  held: false,
+};
+
 type OmnibarItem =
   | { readonly kind: "action"; readonly action: ActionEntry }
   | { readonly kind: "buffer"; readonly entry: SwitcherBuffer }
@@ -133,20 +150,32 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
     props.openNetworkId !== undefined;
   const openResults = () =>
     asking() ? props.openSearch?.results() : undefined;
-  const items = createMemo<readonly OmnibarItem[]>(() => [
-    ...actionResults().map((action) => ({ kind: "action" as const, action })),
-    ...bufferResults().map((entry) => ({ kind: "buffer" as const, entry })),
-    ...(openResults()?.rows ?? []).map((row) => ({
-      kind: "open" as const,
-      row,
-    })),
-  ]);
   const looking = () => asking() && openResults()?.pending !== false;
+  /** An empty list while a lookup is in flight would collapse the dialog for a frame, even on a mode switch. */
+  const shown = createMemo<ShownRows>((previous) => {
+    const current = {
+      actions: actionResults(),
+      buffers: bufferResults(),
+      openRows: openResults()?.rows ?? [],
+    };
+    return rowCount(current) === 0 && looking()
+      ? { rows: previous.rows, held: true }
+      : { rows: current, held: false };
+  }, noRows);
+  const rows = () => shown().rows;
+  const items = createMemo<readonly OmnibarItem[]>(() => {
+    const { actions, buffers, openRows } = rows();
+    return [
+      ...actions.map((action) => ({ kind: "action" as const, action })),
+      ...buffers.map((entry) => ({ kind: "buffer" as const, entry })),
+      ...openRows.map((row) => ({ kind: "open" as const, row })),
+    ];
+  });
   const emptyShown = () => items().length === 0 && !looking();
   const status = () => {
     const count = items().length;
     if (emptyShown()) return text("empty");
-    if (count === 0) return "";
+    if (count === 0 || shown().held) return "";
     return t(count === 1 ? "omnibar.results.one" : "omnibar.results.many", {
       count: String(count),
     });
@@ -201,7 +230,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
     props.onOpenRow?.(row);
   };
   const activate = (item: OmnibarItem | undefined) => {
-    if (item === undefined) return;
+    if (item === undefined || shown().held) return;
     if (item.kind === "action") run(item.action);
     else if (item.kind === "buffer") open(item.entry);
     else openRow(item.row);
@@ -254,7 +283,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
         id={listboxId}
         role="listbox"
       >
-        <For each={bufferResults()}>
+        <For each={rows().buffers}>
           {(entry) => {
             const badge = () => unreadBadge(entry.buffer);
             const id = bufferOptionId(entry.buffer.id);
@@ -267,7 +296,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
                 emphasized={entry.buffer.unread > 0}
                 label={displayTitle(entry.buffer)}
                 leading={<BufferPrefix buffer={entry.buffer} />}
-                onClick={() => open(entry)}
+                onClick={() => activate({ kind: "buffer", entry })}
                 trailing={
                   <Show when={badge()} keyed>
                     {(current) => (
@@ -287,7 +316,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
             );
           }}
         </For>
-        <For each={actionResults()}>
+        <For each={rows().actions}>
           {(action) => {
             const id = actionOptionId(action);
             return (
@@ -297,7 +326,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
                 id={id}
                 label={action.title}
                 leading=">"
-                onClick={() => run(action)}
+                onClick={() => activate({ kind: "action", action })}
                 trailing={
                   <Show when={action.shortcut} keyed>
                     {(shortcut) => <ChordHint label={shortcut.labels[0]} />}
@@ -309,11 +338,11 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
             );
           }}
         </For>
-        <For each={openResults()?.rows ?? []}>
+        <For each={rows().openRows}>
           {(row) => (
             <OpenRowOption
               id={openOptionId(row)}
-              onClick={() => openRow(row)}
+              onClick={() => activate({ kind: "open", row })}
               row={row}
               selected={isActive(openOptionId(row))}
             />
@@ -325,6 +354,10 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
       </div>
     </OmnibarOverlay>
   );
+}
+
+function rowCount(rows: OmnibarRows): number {
+  return rows.actions.length + rows.buffers.length + rows.openRows.length;
 }
 
 function itemId(item: OmnibarItem): string {
