@@ -748,7 +748,10 @@
             pname = "weblounge-ergo-integration";
             cargoArtifacts = checkCargoArtifacts;
             doInstallCargoArtifacts = false;
-            nativeBuildInputs = [ localErgo ];
+            nativeBuildInputs = [
+              localErgo
+              webloungeErgo
+            ];
             buildPhaseCargoCommand = ''
               ergo_pids=()
               trap 'kill "''${ergo_pids[@]}" 2>/dev/null || true; wait "''${ergo_pids[@]}" 2>/dev/null || true' EXIT
@@ -770,9 +773,15 @@
                 exit 1
               }
               start_ergo weblounge-ergo 'local Ergo is ready'
+              start_ergo weblounge-ergo-weblounge 'production-profile Ergo is ready'
               WEBLOUNGE_ERGO_URL=ws://127.0.0.1:8067 \
                 cargo test --locked --package weblounge-engine \
                   --test ergo -- --nocapture
+              WEBLOUNGE_ERGO_PRODUCTION_URL=ws://127.0.0.1:8070 \
+                cargo test --locked --package weblounge-engine \
+                  --test ergo -- --nocapture --exact production_profile_keeps_notify_rules_on_the_server
+              # The test passes without connecting when its URL is missing.
+              grep --quiet 'Client connected \[weblounge\]' weblounge-ergo-weblounge.log
             '';
             installPhaseCommand = "touch $out";
           }
