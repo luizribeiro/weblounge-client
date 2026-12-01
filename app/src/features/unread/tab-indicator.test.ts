@@ -111,6 +111,7 @@ describe("hasUnreadConversation", () => {
 
   it("ignores muted conversations", () => {
     const muted = {
+      conversation: { kind: "channel", name: "#test" },
       effective: "every",
       set: null,
       network: "every",

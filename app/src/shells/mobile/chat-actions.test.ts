@@ -3,6 +3,7 @@ import type { ConversationNotify } from "../../engine/generated/ConversationNoti
 import { chatSheetActions, chatSwipeActions } from "./chat-actions";
 
 const following: ConversationNotify = {
+  conversation: { kind: "channel", name: "#test" },
   effective: "every",
   set: null,
   network: "every",

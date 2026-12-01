@@ -22,7 +22,13 @@ const ops: BufferProjection = {
   topic: null,
   unread: 0,
   mentions: 0,
-  notify: { effective: "every", set: null, network: "every", muted: false },
+  notify: {
+    conversation: { kind: "channel", name: "#test" },
+    effective: "every",
+    set: null,
+    network: "every",
+    muted: false,
+  },
 };
 
 const bender: BufferProjection = {
@@ -30,7 +36,13 @@ const bender: BufferProjection = {
   id: 8,
   kind: "direct",
   title: "bender",
-  notify: { effective: "every", set: null, network: "every", muted: true },
+  notify: {
+    conversation: { kind: "channel", name: "#test" },
+    effective: "every",
+    set: null,
+    network: "every",
+    muted: true,
+  },
 };
 
 function setup(

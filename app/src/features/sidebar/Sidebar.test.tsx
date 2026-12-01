@@ -249,6 +249,7 @@ it("offers a channel Mute and its level choices before Leave, and a DM only Mute
     vi.fn(),
   );
   const following = {
+    conversation: { kind: "channel", name: "#test" },
     effective: "mentions",
     set: null,
     network: "mentions",
@@ -321,6 +322,7 @@ it("keeps an open row menu in step with its conversation", async () => {
     "other",
   );
   const notify = {
+    conversation: { kind: "channel", name: "#test" },
     effective: "every",
     set: null,
     network: "every",

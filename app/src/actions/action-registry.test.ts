@@ -547,6 +547,7 @@ describe("ActionRegistry", () => {
 
   describe("notification actions", () => {
     const notify = {
+      conversation: { kind: "channel", name: "#test" },
       effective: "every",
       set: null,
       network: "every",

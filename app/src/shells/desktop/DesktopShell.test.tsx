@@ -791,6 +791,7 @@ it("mutes the open conversation from the command palette", async () => {
       {
         ...channel,
         notify: {
+          conversation: { kind: "channel", name: "#test" },
           effective: "every",
           set: null,
           network: "every",
@@ -824,6 +825,7 @@ it("sets a channel's level from its header bell", async () => {
       {
         ...channel,
         notify: {
+          conversation: { kind: "channel", name: "#test" },
           effective: "every",
           set: null,
           network: "every",
@@ -852,6 +854,7 @@ it("gives a server buffer no notification bell", () => {
         kind: "server",
         title: "Local",
         notify: {
+          conversation: { kind: "channel", name: "#test" },
           effective: "every",
           set: null,
           network: "every",

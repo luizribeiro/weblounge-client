@@ -8,6 +8,7 @@ import {
 } from "./notify-presentation";
 
 const following: ConversationNotify = {
+  conversation: { kind: "channel", name: "#test" },
   effective: "every",
   set: null,
   network: "every",

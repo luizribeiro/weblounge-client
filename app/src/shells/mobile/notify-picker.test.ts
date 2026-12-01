@@ -20,6 +20,7 @@ const ops: BufferProjection = {
   unread: 0,
   mentions: 0,
   notify: {
+    conversation: { kind: "channel", name: "#test" },
     effective: "mentions",
     set: "mentions",
     network: "every",

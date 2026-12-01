@@ -22,8 +22,12 @@ function isNullableLevel(value: unknown): value is NotifyLevel | null {
 export function decodeConversationNotify(
   value: unknown,
 ): ConversationNotify | undefined {
+  const conversation = isRecord(value)
+    ? decodeConversation(value.conversation)
+    : undefined;
   if (
     !isRecord(value) ||
+    conversation === undefined ||
     !isOneOf(value.effective, NOTIFY_LEVELS) ||
     !isNullableLevel(value.set) ||
     !isOneOf(value.network, NOTIFY_LEVELS) ||
@@ -32,6 +36,7 @@ export function decodeConversationNotify(
     return undefined;
   }
   return {
+    conversation,
     effective: value.effective,
     set: value.set,
     network: value.network,

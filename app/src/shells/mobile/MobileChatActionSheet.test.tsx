@@ -13,7 +13,13 @@ const channel: BufferProjection = {
   topic: null,
   unread: 0,
   mentions: 0,
-  notify: { effective: "every", set: null, network: "every", muted: false },
+  notify: {
+    conversation: { kind: "channel", name: "#test" },
+    effective: "every",
+    set: null,
+    network: "every",
+    muted: false,
+  },
 };
 
 function setup(buffer: BufferProjection) {
@@ -59,6 +65,7 @@ describe("MobileChatActionSheet", () => {
     const muted: BufferProjection = {
       ...channel,
       notify: {
+        conversation: { kind: "channel", name: "#test" },
         effective: "mentions",
         set: "mentions",
         network: "every",

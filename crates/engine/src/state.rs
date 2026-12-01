@@ -6131,7 +6131,9 @@ mod tests {
         events
             .iter()
             .filter_map(|event| match event {
-                EngineToUi::BufferUpdated { buffer } => Some((buffer.title.clone(), buffer.notify)),
+                EngineToUi::BufferUpdated { buffer } => {
+                    Some((buffer.title.clone(), buffer.notify.clone()))
+                }
                 _ => None,
             })
             .collect()
@@ -6139,15 +6141,18 @@ mod tests {
 
     #[tokio::test]
     async fn a_rules_change_reprojects_only_the_conversations_it_changes() {
-        use crate::notify::{EffectiveRules, NotifyLevel};
+        use crate::notify::{EffectiveRules, NotifyConversation, NotifyLevel};
         use weblounge_notify_rules::{Level, decode};
 
         let (client, _events, _wire, mut model) = joined_room().await;
         let snapshot = client.snapshot();
         let alice = snapshot.name_rules().expect("name rules").nick("alice");
         model.open_direct(alice, super::DirectAvailability::Pending, &snapshot);
-        let notify = |effective, muted| {
+        let channel = |name: &str| NotifyConversation::Channel { name: name.into() };
+        let direct = |nick: &str| NotifyConversation::Direct { nick: nick.into() };
+        let notify = |conversation, effective, muted| {
             Some(crate::ConversationNotify {
+                conversation,
                 effective,
                 set: None,
                 network: effective,
@@ -6162,18 +6167,27 @@ mod tests {
         assert_eq!(
             notify_updates(&first),
             [
-                ("#room".to_owned(), notify(NotifyLevel::Every, true)),
-                ("alice".to_owned(), notify(NotifyLevel::Every, false)),
+                (
+                    "#room".to_owned(),
+                    notify(channel("#room"), NotifyLevel::Every, true)
+                ),
+                (
+                    "alice".to_owned(),
+                    notify(direct("alice"), NotifyLevel::Every, false)
+                ),
             ]
         );
         assert_eq!(
             notify_updates(&second),
-            [("alice".to_owned(), notify(NotifyLevel::Every, true))]
+            [(
+                "alice".to_owned(),
+                notify(direct("alice"), NotifyLevel::Every, true)
+            )]
         );
         let bob = snapshot.name_rules().expect("name rules").nick("bob");
         let (bob, _) = model.open_direct(bob, super::DirectAvailability::Pending, &snapshot);
         for (buffer, expected) in [
-            (bob, notify(NotifyLevel::Every, false)),
+            (bob, notify(direct("bob"), NotifyLevel::Every, false)),
             (model.server_buffer_id(), None),
         ] {
             let update = model.buffer_updated(buffer).expect("buffer exists");

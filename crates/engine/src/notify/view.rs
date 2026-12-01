@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use weblounge_notify_rules::{Level, Outcome};
 
-use crate::{BufferId, EngineMessageKey};
+use crate::{BufferId, EngineMessageKey, name_key::NameKey};
 
 /// How much a network or a conversation notifies.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
@@ -105,6 +105,19 @@ pub enum NotifyConversation {
     },
 }
 
+impl From<&NameKey> for NotifyConversation {
+    fn from(key: &NameKey) -> Self {
+        match key {
+            NameKey::Channel(channel) => Self::Channel {
+                name: channel.key().into(),
+            },
+            NameKey::Direct(nick) => Self::Direct {
+                nick: nick.key().into(),
+            },
+        }
+    }
+}
+
 /// A conversation that doesn't follow the network level, open here or not.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
 pub struct NotifyException {
@@ -117,8 +130,10 @@ pub struct NotifyException {
 }
 
 /// How one open conversation notifies.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
 pub struct ConversationNotify {
+    /// The conversation as the rules name it, so its exception can be found.
+    pub conversation: NotifyConversation,
     /// The level that applies to it.
     pub effective: NotifyLevel,
     /// Its own level; always absent for a direct message, which only has mute.

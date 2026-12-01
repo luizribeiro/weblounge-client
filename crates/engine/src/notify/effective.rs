@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use weblounge_notify_rules::{Conversation, ConversationRule, FoldedName, Level, Rules};
 
-use super::{ConversationNotify, NotifyLevel};
+use super::{ConversationNotify, NotifyConversation, NotifyLevel};
 use crate::{name_key::NameKey, read_model::NotifyPolicy};
 
 /// A network's shown rules and the level that applies while they choose none.
@@ -64,6 +64,7 @@ impl EffectiveRules {
         let set = rule.and_then(ConversationRule::level).filter(|_| channel);
         let network = self.network_level();
         ConversationNotify {
+            conversation: NotifyConversation::from(key),
             effective: NotifyLevel::from(set.unwrap_or(network)),
             set: set.map(NotifyLevel::from),
             network: NotifyLevel::from(network),
@@ -78,7 +79,7 @@ mod tests {
 
     use super::EffectiveRules;
     use crate::name_key::NameKey;
-    use crate::notify::{ConversationNotify, NotifyLevel};
+    use crate::notify::{ConversationNotify, NotifyConversation, NotifyLevel};
 
     const CASEMAPPING: papo::Casemapping = papo::Casemapping::Rfc1459;
 
@@ -90,13 +91,19 @@ mod tests {
         NameKey::Direct(papo_testing::nick(CASEMAPPING, nick))
     }
 
+    fn channel_name(name: &str) -> NotifyConversation {
+        NotifyConversation::Channel { name: name.into() }
+    }
+
     fn notify(
+        conversation: NotifyConversation,
         effective: NotifyLevel,
         set: Option<NotifyLevel>,
         network: NotifyLevel,
         muted: bool,
     ) -> ConversationNotify {
         ConversationNotify {
+            conversation,
             effective,
             set,
             network,
@@ -111,6 +118,7 @@ mod tests {
         assert_eq!(
             rules.conversation(&channel("#OPS")),
             notify(
+                channel_name("#ops"),
                 NotifyLevel::Every,
                 Some(NotifyLevel::Every),
                 NotifyLevel::Nothing,
@@ -119,11 +127,23 @@ mod tests {
         );
         assert_eq!(
             rules.conversation(&channel("#random")),
-            notify(NotifyLevel::Nothing, None, NotifyLevel::Nothing, true)
+            notify(
+                channel_name("#random"),
+                NotifyLevel::Nothing,
+                None,
+                NotifyLevel::Nothing,
+                true
+            )
         );
         assert_eq!(
             EffectiveRules::new(decode(""), Level::Every).conversation(&channel("#lobby")),
-            notify(NotifyLevel::Every, None, NotifyLevel::Every, false)
+            notify(
+                channel_name("#lobby"),
+                NotifyLevel::Every,
+                None,
+                NotifyLevel::Every,
+                false
+            )
         );
     }
 
@@ -133,7 +153,15 @@ mod tests {
 
         assert_eq!(
             rules.conversation(&direct("Bender")),
-            notify(NotifyLevel::Mentions, None, NotifyLevel::Mentions, true)
+            notify(
+                NotifyConversation::Direct {
+                    nick: "bender".into()
+                },
+                NotifyLevel::Mentions,
+                None,
+                NotifyLevel::Mentions,
+                true
+            )
         );
     }
 }

@@ -6,6 +6,7 @@ import { BellOffIcon } from "../../ui/icons/BellOffIcon";
 import { bellView, levelSection, muteItems } from "./notify-menu";
 
 const following: ConversationNotify = {
+  conversation: { kind: "channel", name: "#test" },
   effective: "every",
   set: null,
   network: "every",

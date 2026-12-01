@@ -4,6 +4,7 @@ import type { BufferProjection, NetworkProjection } from "../engine/protocol";
 import { conversationContext, targetContext } from "./conversation-context";
 
 const muted: ConversationNotify = {
+  conversation: { kind: "channel", name: "#test" },
   effective: "every",
   set: null,
   network: "every",

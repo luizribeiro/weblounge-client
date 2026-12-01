@@ -43,7 +43,7 @@ impl Session {
 fn muted(output: &[EngineToUi], buffer_id: BufferId) -> Option<bool> {
     output.iter().find_map(|event| match event {
         EngineToUi::BufferUpdated { buffer } if buffer.id == buffer_id => {
-            buffer.notify.map(|notify| notify.muted)
+            buffer.notify.as_ref().map(|notify| notify.muted)
         }
         _ => None,
     })

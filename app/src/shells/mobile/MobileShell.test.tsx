@@ -929,7 +929,13 @@ it.each([
       id: 3,
       kind: "channel",
       title: "#room",
-      notify: { effective: "every", set: null, network: "every", muted },
+      notify: {
+        conversation: { kind: "channel", name: "#test" },
+        effective: "every",
+        set: null,
+        network: "every",
+        muted,
+      },
     };
     render(() => (
       <MobileShell
@@ -972,7 +978,13 @@ it("shows why the engine refused a mute from the swipe", async () => {
     id: 3,
     kind: "channel",
     title: "#room",
-    notify: { effective: "every", set: null, network: "every", muted: false },
+    notify: {
+      conversation: { kind: "channel", name: "#test" },
+      effective: "every",
+      set: null,
+      network: "every",
+      muted: false,
+    },
   };
   render(() => (
     <MobileShell
@@ -1024,6 +1036,7 @@ it("opens a channel's Notifications page from its details and goes back to the c
     kind: "channel",
     title: "#room",
     notify: {
+      conversation: { kind: "channel", name: "#test" },
       effective: "every",
       set: "mentions",
       network: "every",
@@ -1079,7 +1092,13 @@ it("leaves a channel's Notifications page when the channel goes", async () => {
     id: 3,
     kind: "channel",
     title: "#room",
-    notify: { effective: "every", set: null, network: "every", muted: false },
+    notify: {
+      conversation: { kind: "channel", name: "#test" },
+      effective: "every",
+      set: null,
+      network: "every",
+      muted: false,
+    },
   };
   const [buffers, setBuffers] = createSignal<readonly BufferProjection[]>([
     channel,

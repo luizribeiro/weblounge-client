@@ -199,7 +199,7 @@ async fn without_the_token_rules_load_from_the_device_for_every_ui() {
     assert!(attached.iter().any(|event| matches!(
         event,
         EngineToUi::BuffersChanged { buffers, .. } if buffers.iter().any(|buffer| {
-            buffer.id == random && buffer.notify.is_some_and(|notify| notify.muted)
+            buffer.id == random && buffer.notify.as_ref().is_some_and(|notify| notify.muted)
         })
     )));
     assert!(attached.iter().any(
@@ -238,7 +238,7 @@ async fn a_change_shows_at_once_and_is_saved_on_the_device() {
     assert!(output.iter().any(|event| matches!(
         event,
         EngineToUi::BufferUpdated { buffer } if buffer.id == random
-            && buffer.notify.is_some_and(|notify| notify.muted)
+            && buffer.notify.as_ref().is_some_and(|notify| notify.muted)
     )));
     assert!(matches!(
         output.last(),

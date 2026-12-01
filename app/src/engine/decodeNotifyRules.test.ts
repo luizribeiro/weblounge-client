@@ -5,23 +5,47 @@ import {
 } from "./decodeNotifyRules";
 
 describe("decodeConversationNotify", () => {
+  const ops = { kind: "channel", name: "#ops" };
+  const bender = { kind: "direct", nick: "bender" };
+
   it("accepts a conversation's rule with or without its own level", () => {
     for (const notify of [
-      { effective: "every", set: "every", network: "nothing", muted: false },
-      { effective: "mentions", set: null, network: "mentions", muted: true },
+      {
+        conversation: ops,
+        effective: "every",
+        set: "every",
+        network: "nothing",
+        muted: false,
+      },
+      {
+        conversation: bender,
+        effective: "mentions",
+        set: null,
+        network: "mentions",
+        muted: true,
+      },
     ]) {
       expect(decodeConversationNotify(notify)).toEqual(notify);
     }
   });
 
   it("rejects malformed rules", () => {
+    const valid = {
+      conversation: ops,
+      effective: "every",
+      set: null,
+      network: "every",
+      muted: false,
+    };
     for (const value of [
       null,
-      { effective: "all", set: null, network: "every", muted: false },
-      { effective: "every", network: "every", muted: false },
-      { effective: "every", set: "some", network: "every", muted: false },
-      { effective: "every", set: null, muted: false },
-      { effective: "every", set: null, network: "every", muted: "yes" },
+      { ...valid, effective: "all" },
+      { ...valid, set: undefined },
+      { ...valid, set: "some" },
+      { ...valid, network: undefined },
+      { ...valid, muted: "yes" },
+      { ...valid, conversation: undefined },
+      { ...valid, conversation: { kind: "channel", nick: "#ops" } },
     ]) {
       expect(decodeConversationNotify(value)).toBeUndefined();
     }

@@ -16,6 +16,7 @@ const buffer: BufferProjection = {
 };
 
 const mutedRule = {
+  conversation: { kind: "channel", name: "#test" },
   effective: "every",
   set: null,
   network: "every",

@@ -511,6 +511,7 @@ it("dims a muted row with a crossed-out bell and a quiet count", () => {
         mentions: 0,
         quiet: true,
         notify: {
+          conversation: { kind: "channel", name: "#test" },
           effective: "every",
           set: null,
           network: "every",
@@ -539,6 +540,7 @@ it("keeps the mention badge on a muted channel that mentions you", () => {
         unread: 4,
         mentions: 1,
         notify: {
+          conversation: { kind: "channel", name: "#test" },
           effective: "every",
           set: null,
           network: "every",
@@ -569,6 +571,7 @@ it("marks a channel on Mentions only with @", () => {
         unread: 0,
         mentions: 0,
         notify: {
+          conversation: { kind: "channel", name: "#test" },
           effective: "mentions",
           set: "mentions",
           network: "every",
@@ -591,6 +594,7 @@ it("shows no mark while a channel follows its network", () => {
         unread: 0,
         mentions: 0,
         notify: {
+          conversation: { kind: "channel", name: "#test" },
           effective: "mentions",
           set: null,
           network: "mentions",
@@ -619,7 +623,13 @@ it.each([
       return (
         <MobileChatRow
           buffer={buffer({
-            notify: { effective: "every", set: null, network: "every", muted },
+            notify: {
+              conversation: { kind: "channel", name: "#test" },
+              effective: "every",
+              set: null,
+              network: "every",
+              muted,
+            },
           })}
           onOpen={vi.fn()}
           onReset={() => setRevealed(false)}
