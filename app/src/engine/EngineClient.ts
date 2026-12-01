@@ -775,6 +775,10 @@ function decodeEngineMessage(value: unknown): EngineToUi {
       }
       break;
     }
+    case "open_sources_changed":
+      if (typeof value.network_id === "number")
+        return { type: messageType, network_id: value.network_id };
+      break;
     case "typing_changed": {
       const typers = decodeArray(value.typers, decodeTypingProjection);
       if (typeof value.buffer_id === "number" && typers !== undefined) {
@@ -902,6 +906,7 @@ function isEngineMessageType(value: string): value is EngineToUi["type"] {
     value === "draft_key_changed" ||
     value === "focus_buffer_requested" ||
     value === "open_results" ||
+    value === "open_sources_changed" ||
     value === "typing_changed" ||
     value === "timeline_changed" ||
     value === "history_state_changed" ||

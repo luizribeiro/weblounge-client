@@ -220,7 +220,11 @@ rows: Array<OpenRow>,
 /**
  * A lookup that could add rows for this query is waiting or in flight.
  */
-pending: boolean, } | { "type": "typing_changed",
+pending: boolean, } | { "type": "open_sources_changed",
+/**
+ * Network whose lookup landed.
+ */
+network_id: NetworkId, } | { "type": "typing_changed",
 /**
  * Conversation buffer whose typers changed.
  */

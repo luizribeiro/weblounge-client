@@ -398,6 +398,7 @@ it("broadcasts asynchronous buffer, member and rules patches to every shared por
       network_id: 1,
       rules: { source: "device", level: "every", save: { state: "saved" } },
     },
+    { type: "open_sources_changed", network_id: 1 },
     {
       type: "timeline_changed",
       buffer_id: 2,

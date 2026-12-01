@@ -1091,6 +1091,21 @@ describe("WorkerEngineClient", () => {
     ).toThrow("invalid engine message");
   });
 
+  it("decodes open-panel source changes", () => {
+    const { client, frames, port } = fixture();
+    const listener = vi.fn();
+    client.subscribe(listener);
+    const message = { type: "open_sources_changed", network_id: 1 };
+
+    port.emit(message);
+    frames[0]?.(0);
+
+    expect(listener).toHaveBeenCalledWith(message);
+    expect(() =>
+      port.emit({ type: "open_sources_changed", network_id: "1" }),
+    ).toThrow("invalid engine message");
+  });
+
   it("decodes bounded typing projections", () => {
     const { client, frames, port } = fixture();
     const listener = vi.fn();

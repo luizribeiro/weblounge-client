@@ -1514,6 +1514,11 @@ pub enum EngineToUi {
         /// A lookup that could add rows for this query is waiting or in flight.
         pending: bool,
     },
+    /// An open-panel lookup landed; a tab with the panel open searches again (design 42).
+    OpenSourcesChanged {
+        /// Network whose lookup landed.
+        network_id: NetworkId,
+    },
     /// Replace one buffer's complete transient typing projection.
     TypingChanged {
         /// Conversation buffer whose typers changed.

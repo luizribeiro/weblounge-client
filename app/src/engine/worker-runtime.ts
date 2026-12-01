@@ -334,6 +334,7 @@ function isSharedStateEvent(event: unknown): boolean {
     event.type === "push_state_changed" ||
     event.type === "settings_changed" ||
     event.type === "notify_rules_changed" ||
+    event.type === "open_sources_changed" ||
     event.type === "buffers_changed" ||
     event.type === "buffer_added" ||
     event.type === "buffer_removed" ||
