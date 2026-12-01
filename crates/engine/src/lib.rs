@@ -16,6 +16,7 @@ mod notification_settings;
 mod notify;
 mod open_lookups;
 mod open_panel;
+mod paused_lookups;
 mod peer_pin;
 mod protocol;
 mod public_suffix;

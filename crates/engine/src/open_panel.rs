@@ -6,6 +6,7 @@ use crate::{BufferId, OpenRow, OpenScope, PeerPresence};
 
 pub(crate) const ROW_LIMIT: usize = 50;
 const EMPTY_QUERY_PEOPLE: usize = 5;
+const MIN_CHECKED_NICK: usize = 2;
 
 /// A person the panel can offer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,9 +94,20 @@ impl<'a> Query<'a> {
         self.casemapping.fold(text)
     }
 
-    /// Whether a person matches; the people rows and the nick check share this rule.
-    pub(crate) fn matches_person(&self, nick: &str) -> bool {
+    fn matches_person(&self, nick: &str) -> bool {
         self.fold(nick).contains(&*self.term)
+    }
+
+    /// The folded nick to ask the server about: typed text of two or more characters that the
+    /// server would accept as a nick and that matches nobody known here.
+    pub(crate) fn nick_to_check(&self, people: &[Person], valid_nick: bool) -> Option<String> {
+        (!self.wants_channel
+            && valid_nick
+            && self.text.chars().count() >= MIN_CHECKED_NICK
+            && !people
+                .iter()
+                .any(|person| self.matches_person(&person.nick)))
+        .then(|| self.term.clone())
     }
 
     fn matches_channel(&self, name: &str, topic: Option<&str>) -> bool {
@@ -490,6 +502,21 @@ mod tests {
         assert_eq!(found[0], "#room119");
         assert_eq!(found[ROW_LIMIT - 2], "#room71");
         assert_eq!(found[ROW_LIMIT - 1], "new #room");
+    }
+
+    #[test]
+    fn only_a_valid_nick_that_matches_nobody_known_is_checked() {
+        let network = Network::weblounge();
+        let check = |text: &str, valid: bool| {
+            Query::new(text, "#", papo::Casemapping::default())
+                .nick_to_check(&network.people, valid)
+        };
+
+        assert_eq!(check(" Carol ", true), Some("carol".into()));
+        assert_eq!(check("ni", true), None);
+        assert_eq!(check("c", true), None);
+        assert_eq!(check("#carol", true), None);
+        assert_eq!(check("carol", false), None);
     }
 
     #[test]

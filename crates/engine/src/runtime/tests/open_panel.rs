@@ -1,11 +1,16 @@
+use std::time::Duration;
+
 use papo_testing::Wire;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::{Runtime, joined_room_runtime_with, lock};
 use crate::{
     EngineMessageKey, EngineRequest, EngineRequestEnvelope, EngineToUi, NetworkId, OpenRow,
-    OpenScope, PeerPresence, state::DirectAvailability,
+    OpenScope, PeerPresence, paused_lookups::TYPING_PAUSE, state::DirectAvailability,
 };
+
+/// About 80 words a minute.
+const HUMAN_KEYSTROKE: Duration = Duration::from_millis(150);
 
 fn search(runtime: &Runtime, query: &str, scope: OpenScope) -> Vec<EngineToUi> {
     runtime.request(EngineRequestEnvelope {
@@ -19,15 +24,21 @@ fn search(runtime: &Runtime, query: &str, scope: OpenScope) -> Vec<EngineToUi> {
 }
 
 fn rows(runtime: &Runtime, query: &str) -> Vec<OpenRow> {
-    match &search(runtime, query, OpenScope::Panel)[..] {
+    answer(runtime, query, OpenScope::Panel).0
+}
+
+/// The rows and the pending flag one search answers with.
+fn answer(runtime: &Runtime, query: &str, scope: OpenScope) -> (Vec<OpenRow>, bool) {
+    match &search(runtime, query, scope)[..] {
         [
             EngineToUi::OpenResults {
                 query: echoed,
                 rows,
+                pending,
                 ..
             },
             EngineToUi::CommandResult { .. },
-        ] if echoed == query => rows.clone(),
+        ] if echoed == query => (rows.clone(), *pending),
         other => panic!("expected open results, got {other:?}"),
     }
 }
@@ -127,7 +138,7 @@ async fn a_joined_channel_appears_only_for_a_query_and_opens_its_buffer() {
     answer_list(&mut wire, &mut receiver, &["#room 1 :"]).await;
     assert!(rows(&runtime, "").is_empty());
     assert_eq!(
-        rows(&runtime, "roo"),
+        rows(&runtime, "#room"),
         [OpenRow::Joined {
             name: "#room".into(),
             topic: None,
@@ -188,7 +199,7 @@ async fn two_panel_opens_within_the_window_send_one_list() {
         listed("#nix", Some("flakes"), 12),
     ];
     assert_eq!(rows(&runtime, ""), listed_rows);
-    assert_eq!(rows(&runtime, "ni"), [listed("#nix", Some("flakes"), 12)]);
+    assert_eq!(rows(&runtime, "#nix"), [listed("#nix", Some("flakes"), 12)]);
     assert_eq!(rows(&runtime, ""), listed_rows);
     expect_marker_next(&runtime, &mut wire).await;
 }
@@ -222,5 +233,95 @@ async fn a_failed_list_ends_the_wait_and_is_not_asked_again_at_once() {
         EngineToUi::OpenResults { pending: false, rows, .. }
             if rows == &[OpenRow::NewChannel { name: "#nix".into() }]
     ));
+    expect_marker_next(&runtime, &mut wire).await;
+}
+
+/// Searches after each keystroke of `text`, `gap` apart.
+async fn type_slowly(runtime: &Runtime, text: &str, scope: OpenScope, gap: Duration) {
+    for end in 1..=text.len() {
+        _ = search(runtime, &text[..end], scope);
+        tokio::time::advance(gap).await;
+    }
+}
+
+/// Answers `WHO mask`, reporting the nick and its `H`/`G` flag when someone has it.
+async fn answer_who(wire: &mut Wire, mask: &str, found: Option<(&str, char)>) {
+    if let Some((nick, flag)) = found {
+        wire.server(format!(
+            ":offline.test 352 weblounge * ~{nick} cloak.example offline.test {nick} {flag} :0 {nick}"
+        ))
+        .await;
+    }
+    wire.server(format!(
+        ":offline.test 315 weblounge {mask} :End of WHO list"
+    ))
+    .await;
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn typing_an_unknown_ten_character_nick_at_human_speed_sends_one_who() {
+    let (runtime, mut receiver, mut wire, _room) = joined_room_runtime_with(&["nico!n@host"]).await;
+
+    type_slowly(&runtime, "carolinexy", OpenScope::Panel, HUMAN_KEYSTROKE).await;
+    tokio::time::advance(TYPING_PAUSE).await;
+
+    answer_list(&mut wire, &mut receiver, &[]).await;
+    assert_eq!(wire.next_sent().await, "WHO carolinexy");
+    assert_eq!(
+        answer(&runtime, "carolinexy", OpenScope::Panel),
+        (Vec::new(), true)
+    );
+    answer_who(&mut wire, "carolinexy", None).await;
+    sources_changed(&mut receiver).await;
+    assert_eq!(
+        answer(&runtime, "carolinexy", OpenScope::Panel),
+        (Vec::new(), false)
+    );
+    tokio::time::advance(TYPING_PAUSE).await;
+    expect_marker_next(&runtime, &mut wire).await;
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn the_latest_nick_waits_its_turn_and_each_answer_keeps_to_its_own_nick() {
+    let (runtime, mut receiver, mut wire, _room) = joined_room_runtime_with(&[]).await;
+    _ = search(&runtime, "carol", OpenScope::Switcher);
+    tokio::time::advance(TYPING_PAUSE).await;
+    assert_eq!(wire.next_sent().await, "WHO carol");
+
+    _ = search(&runtime, "Ruth", OpenScope::Switcher);
+    tokio::time::advance(TYPING_PAUSE).await;
+    answer_who(&mut wire, "carol", Some(("carol", 'G'))).await;
+    assert_eq!(wire.next_sent().await, "WHO ruth");
+    sources_changed(&mut receiver).await;
+
+    assert_eq!(
+        answer(&runtime, "Ruth", OpenScope::Switcher),
+        (Vec::new(), true)
+    );
+    assert_eq!(
+        answer(&runtime, "Carol", OpenScope::Switcher),
+        (vec![person("carol", Some(PeerPresence::Away))], false)
+    );
+    answer_who(&mut wire, "ruth", Some(("Ruth", 'H'))).await;
+    sources_changed(&mut receiver).await;
+    assert_eq!(
+        answer(&runtime, "Ruth", OpenScope::Switcher),
+        (vec![person("Ruth", Some(PeerPresence::Online))], false)
+    );
+    expect_marker_next(&runtime, &mut wire).await;
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_nick_known_here_or_a_cleared_query_asks_nothing() {
+    let (runtime, _receiver, mut wire, _room) = joined_room_runtime_with(&["nico!n@host"]).await;
+
+    assert_eq!(
+        answer(&runtime, "nic", OpenScope::Switcher),
+        (vec![person("nico", None)], false)
+    );
+    _ = search(&runtime, "carol", OpenScope::Switcher);
+    _ = search(&runtime, "", OpenScope::Switcher);
+    tokio::time::advance(TYPING_PAUSE * 2).await;
+
     expect_marker_next(&runtime, &mut wire).await;
 }

@@ -2,7 +2,10 @@
 
 use std::time::{Duration, SystemTime};
 
-use crate::open_panel::ListedChannel;
+use crate::{
+    open_panel::{ListedChannel, Person},
+    paused_lookups::PausedLookups,
+};
 
 pub(crate) const LIST_FRESH_FOR: Duration = Duration::from_mins(5);
 
@@ -10,6 +13,8 @@ pub(crate) const LIST_FRESH_FOR: Duration = Duration::from_mins(5);
 #[derive(Debug, Default)]
 pub(crate) struct OpenLookups {
     pub(crate) list: ChannelList,
+    /// Typed nicks the server confirmed (`Some`) or denied, keyed by folded nick.
+    pub(crate) nicks: PausedLookups<Option<Person>>,
 }
 
 /// How a full `LIST` ended.
