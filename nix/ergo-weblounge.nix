@@ -78,6 +78,19 @@ let
           proxy_set_header X-Forwarded-For $remote_addr;
         }
       }
+
+      # Native clients send no Origin, which Ergo refuses while it allows only the app's.
+      server {
+        listen 127.0.0.1:8070;
+
+        location / {
+          proxy_pass http://127.0.0.1:8069;
+          proxy_http_version 1.1;
+          proxy_set_header Upgrade $http_upgrade;
+          proxy_set_header Connection $connection_upgrade;
+          proxy_set_header Origin "${allowedOrigin}";
+        }
+      }
     }
   '';
 in
@@ -212,6 +225,7 @@ pkgs.writeShellApplication {
     printf '\nWebLounge production-profile Ergo is ready\n'
     printf '  IRC:        irc://127.0.0.1:6668\n'
     printf '  WebSocket:  wss://127.0.0.1:8068\n'
+    printf '  native WS:  ws://127.0.0.1:8070\n'
     printf '  origin:     %s\n' '${allowedOrigin}'
     printf '  test CA:    %s\n' "$state_dir/tls/ca.pem"
     printf '  state:      %s\n' "$state_dir"

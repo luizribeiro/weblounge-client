@@ -3,8 +3,8 @@
 use std::{env, time::Duration};
 
 use weblounge_engine::{
-    BufferKind, Engine, EngineRequest, EngineRequestEnvelope, EngineToUi, SaslCredentials,
-    UiToEngine,
+    BufferKind, Engine, EngineRequest, EngineRequestEnvelope, EngineToUi, NetworkId, NotifyChange,
+    NotifyLevel, NotifyRules, NotifySaveState, NotifySource, SaslCredentials, UiToEngine,
 };
 
 #[tokio::test]
@@ -13,21 +13,8 @@ async fn connects_joins_and_confirms_a_message_against_ergo() {
         return;
     };
     let (reader, mut reader_events) = connect_reader(&endpoint).await;
-    let (engine, mut events) = Engine::with_events("integration", "engine-ergo");
-    let connected = engine.handle(UiToEngine::Request(EngineRequestEnvelope {
-        id: "connect".into(),
-        request: EngineRequest::Connect {
-            label: "Local Ergo".into(),
-            endpoint,
-            nickname: "weblounge".into(),
-            sasl: SaslCredentials {
-                account: "weblounge".into(),
-                password: "weblounge-test".into(),
-            },
-            autojoin: vec!["#weblounge-test".into()],
-            allow_insecure: true,
-        },
-    }));
+    let (engine, mut events, connected) =
+        connect_engine(&endpoint, "engine-ergo", "Local Ergo", "#weblounge-test");
     assert!(connected.iter().any(|event| matches!(
         event,
         EngineToUi::NetworkStateChanged { network }
@@ -371,4 +358,101 @@ async fn receive_weblounge_message(events: &mut papo::Events) -> papo::event::Me
     })
     .await
     .expect("second client receives the long message")
+}
+
+#[tokio::test]
+async fn production_profile_keeps_notify_rules_on_the_server() {
+    let Ok(endpoint) = env::var("WEBLOUNGE_ERGO_PRODUCTION_URL") else {
+        return;
+    };
+    let (first, mut first_events, _) = connect_engine(
+        &endpoint,
+        "notify-first",
+        "Production-profile Ergo",
+        "#lounge",
+    );
+    let (network_id, loaded) = next_server_rules(&mut first_events, |_| true).await;
+    let chosen = if loaded.level == Some(NotifyLevel::Mentions) {
+        NotifyLevel::Nothing
+    } else {
+        NotifyLevel::Mentions
+    };
+    let immediate = first.handle(UiToEngine::Request(EngineRequestEnvelope {
+        id: "notify-level".into(),
+        request: EngineRequest::ChangeNotify {
+            network_id,
+            change: NotifyChange::NetworkLevel { level: chosen },
+        },
+    }));
+    assert!(immediate.iter().any(|event| matches!(
+        event,
+        EngineToUi::CommandResult { id } if id == "notify-level"
+    )));
+    next_server_rules(&mut first_events, |rules| {
+        rules.level == Some(chosen) && rules.save == NotifySaveState::Saved
+    })
+    .await;
+
+    let (_second, mut second_events, _) = connect_engine(
+        &endpoint,
+        "notify-second",
+        "Production-profile Ergo",
+        "#lounge",
+    );
+    next_server_rules(&mut second_events, |rules| rules.level == Some(chosen)).await;
+}
+
+type EngineEvents = tokio::sync::mpsc::UnboundedReceiver<EngineToUi>;
+
+/// Connects as the `weblounge` test account; also returns what the request answered at once.
+fn connect_engine(
+    endpoint: &str,
+    instance: &str,
+    label: &str,
+    channel: &str,
+) -> (Engine, EngineEvents, Vec<EngineToUi>) {
+    let (engine, events) = Engine::with_events("integration", instance);
+    let connecting = engine.handle(UiToEngine::Request(EngineRequestEnvelope {
+        id: "connect".into(),
+        request: EngineRequest::Connect {
+            label: label.into(),
+            endpoint: endpoint.into(),
+            nickname: "weblounge".into(),
+            sasl: SaslCredentials {
+                account: "weblounge".into(),
+                password: "weblounge-test".into(),
+            },
+            autojoin: vec![channel.into()],
+            allow_insecure: true,
+        },
+    }));
+    assert!(
+        !connecting
+            .iter()
+            .any(|event| matches!(event, EngineToUi::CommandRejected { .. })),
+        "the engine refused to connect: {connecting:?}"
+    );
+    (engine, events, connecting)
+}
+
+/// The next rules from the server that `wanted` accepts.
+async fn next_server_rules(
+    events: &mut EngineEvents,
+    wanted: impl Fn(&NotifyRules) -> bool,
+) -> (NetworkId, NotifyRules) {
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            match events.recv().await {
+                Some(EngineToUi::NotifyRulesChanged { network_id, rules })
+                    if rules.source == NotifySource::Server && wanted(&rules) =>
+                {
+                    break (network_id, rules);
+                }
+                Some(_) => {}
+                None => panic!("engine event stream closed before the rules arrived"),
+            }
+        }
+    })
+    .await
+    .expect("the server's rules arrive")
 }
