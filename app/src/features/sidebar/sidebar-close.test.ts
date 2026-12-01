@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { closesDirect, focusAfterClose } from "./sidebar-close";
+import type { ActionEntry } from "../../actions/action-registry";
+import type { CommandSpec } from "../../engine/protocol";
+import { closesDirect, focusAfterClose, leaveEntry } from "./sidebar-close";
 
 describe("focusAfterClose", () => {
   it("moves to the row below", () => {
@@ -24,5 +26,28 @@ describe("closesDirect", () => {
     expect(closesDirect({ kind: "direct" }, "/close now")).toBe(false);
     expect(closesDirect({ kind: "direct" }, "close")).toBe(false);
     expect(closesDirect({ kind: "channel" }, "/close")).toBe(false);
+  });
+});
+
+describe("leaveEntry", () => {
+  const entry = (name: string): ActionEntry => ({
+    id: `command.${name}`,
+    title: name,
+    command: { name } as CommandSpec,
+  });
+  const context = { bufferCount: 2, listActive: true };
+
+  it("finds Leave among a channel's menu entries", () => {
+    const menu = [entry("topic"), entry("close"), entry("part")];
+
+    expect(leaveEntry({ channelMenu: () => menu }, context)?.id).toBe(
+      "command.part",
+    );
+  });
+
+  it("finds nothing when the channel cannot be left", () => {
+    const menu = [entry("topic"), entry("close")];
+
+    expect(leaveEntry({ channelMenu: () => menu }, context)).toBeUndefined();
   });
 });

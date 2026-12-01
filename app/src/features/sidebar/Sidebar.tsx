@@ -19,9 +19,8 @@ import { connectionPresentation } from "../../engine/connection-state";
 import type { NetworkProjection } from "../../engine/protocol";
 import { platformEnvironment } from "../../platform/environment";
 import { windowDragRegion } from "../../platform/window-controls";
-import { t, translate } from "../../strings";
+import { t } from "../../strings";
 import { ChairMark } from "../../ui/ChairMark";
-import { ConfirmationDialog } from "../../ui/ConfirmationDialog";
 import { ConnectionErrorStrip } from "../../ui/ConnectionErrorStrip";
 import {
   ContextMenu,
@@ -41,6 +40,7 @@ import {
   type NotificationPromptControls,
 } from "../notifications/NotificationPrompt";
 import { levelSection, notifyActionIcon } from "../notifications/notify-menu";
+import { ActionConfirmation } from "./ActionConfirmation";
 import { createModifierHold } from "./modifier-hold";
 import { NetworkSection, type SidebarBuffer } from "./NetworkSection";
 import styles from "./Sidebar.module.css";
@@ -48,7 +48,7 @@ import {
   SWITCHER_LAUNCHER_VARIANT,
   SwitcherLauncher,
 } from "./SwitcherLauncher";
-import { focusAfterClose } from "./sidebar-close";
+import { focusAfterClose, leaveEntry } from "./sidebar-close";
 import {
   jumpSlotsById,
   networkBuffers,
@@ -204,9 +204,7 @@ export function Sidebar(props: SidebarProps) {
   const closeHandler = (target: SidebarBuffer): (() => void) | undefined => {
     if (target.kind === "direct") return () => void closeDirect(target);
     const context = targetContext(target);
-    const leave = props.registry
-      .channelMenu(context)
-      .find((entry) => entry.command?.name === "part");
+    const leave = leaveEntry(props.registry, context);
     if (leave === undefined) return undefined;
     return () => {
       const invoker = elements.get(target.id);
@@ -392,18 +390,9 @@ export function Sidebar(props: SidebarProps) {
       </Show>
       <Show when={confirmation()} keyed>
         {(pending) => (
-          <ConfirmationDialog
-            explanation={t("sidebar.leave_explanation")}
-            action={translate(pending.entry.command?.confirmation_action ?? "")}
-            label={translate(pending.entry.command?.confirmation_prompt ?? "", {
-              text: pending.title,
-            })}
-            message={translate(
-              pending.entry.command?.confirmation_prompt ?? "",
-              {
-                text: pending.title,
-              },
-            )}
+          <ActionConfirmation
+            entry={pending.entry}
+            title={pending.title}
             onCancel={() => {
               setConfirmation(undefined);
               queueMicrotask(() =>

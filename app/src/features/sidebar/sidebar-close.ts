@@ -1,3 +1,8 @@
+import type {
+  ActionContext,
+  ActionEntry,
+  ActionRegistry,
+} from "../../actions/action-registry";
 import type { BufferProjection } from "../../engine/protocol";
 
 export function focusAfterClose(
@@ -14,4 +19,13 @@ export function closesDirect(
   input: string,
 ): boolean {
   return buffer.kind === "direct" && /^\/(?:close|wc)\s*$/iu.test(input);
+}
+
+export function leaveEntry(
+  registry: Pick<ActionRegistry, "channelMenu">,
+  context: ActionContext,
+): ActionEntry | undefined {
+  return registry
+    .channelMenu(context)
+    .find((entry) => entry.command?.name === "part");
 }
