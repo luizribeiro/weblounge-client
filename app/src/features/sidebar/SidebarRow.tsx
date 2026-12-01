@@ -13,6 +13,10 @@ import {
 } from "../notifications/notify-presentation";
 import { type UnreadBadge, unreadBadge } from "../unread/unread-badge";
 import { BufferPrefix } from "./BufferPrefix";
+import {
+  conversationTitleLabel,
+  withPresenceLabel,
+} from "./conversation-label";
 import styles from "./SidebarRow.module.css";
 import { trailingSlot } from "./trailing-slot";
 
@@ -196,21 +200,14 @@ function rowLabel(
   badge: UnreadBadge | undefined,
   mark: NotifyMark | undefined,
 ): string {
-  const presence = buffer.peer_presence;
-  const title = rowTitleLabel(buffer);
   const label = [badge?.label, spokenMark(mark, badge)].reduce<string>(
     (named, part) =>
       part === undefined
         ? named
         : t("sidebar.row_label", { title: named, badge: part }),
-    title,
+    conversationTitleLabel(buffer),
   );
-  return presence === undefined
-    ? label
-    : t("sidebar.row_presence_label", {
-        label,
-        presence: t(`sidebar.presence.${presence}`),
-      });
+  return withPresenceLabel(label, buffer.peer_presence);
 }
 
 /** The row's mark in words, unless its quiet badge already says "muted". */
@@ -221,13 +218,4 @@ function spokenMark(
   if (mark === undefined || (mark === "muted" && badge?.kind === "quiet"))
     return undefined;
   return t(`sidebar.notify_mark.${mark}`);
-}
-
-function rowTitleLabel(buffer: BufferProjection): string {
-  return buffer.peer_bot === true
-    ? t("sidebar.row_bot_label", {
-        title: buffer.title,
-        bot: t("common.bot_icon"),
-      })
-    : buffer.title;
 }
