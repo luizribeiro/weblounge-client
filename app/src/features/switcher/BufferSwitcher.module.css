@@ -7,10 +7,6 @@
   padding: 6px;
 }
 
-.prefix {
-  --wl-size-bot-icon: 14px;
-}
-
 .badge {
   align-items: center;
   background: var(--wl-color-accent);

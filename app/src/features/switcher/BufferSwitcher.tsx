@@ -164,9 +164,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
                   id={optionId(item.buffer.id)}
                   emphasized={item.buffer.unread > 0}
                   label={displayTitle(item.buffer)}
-                  leading={
-                    <BufferPrefix buffer={item.buffer} class={styles.prefix} />
-                  }
+                  leading={<BufferPrefix buffer={item.buffer} />}
                   onClick={() => open(item)}
                   trailing={
                     <Show when={badge()} keyed>

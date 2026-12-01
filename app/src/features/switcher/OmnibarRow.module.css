@@ -28,6 +28,8 @@
 }
 
 .leading {
+  --wl-size-bot-icon: 14px;
+
   color: var(--wl-color-muted);
   display: flex;
   font-family: var(--wl-font-mono);
