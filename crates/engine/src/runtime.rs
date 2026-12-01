@@ -124,6 +124,34 @@ struct RunningNetwork {
 struct ParentFetcher(Option<mpsc::UnboundedSender<ParentFetch>>);
 
 impl RunningNetwork {
+    /// A fresh connection: online on the device, nothing queued, no session state yet.
+    fn new(
+        instance: u64,
+        identity: ConnectionIdentity,
+        client: papo::Client,
+        model: NetworkModel,
+    ) -> Self {
+        Self {
+            instance,
+            identity,
+            client,
+            model,
+            connection_attempt: 1,
+            device_online: true,
+            pending_sends: VecDeque::new(),
+            flushing_sends: false,
+            pending_reads: VecDeque::new(),
+            flushing_reads: false,
+            hosted_reconnect: None,
+            chat_list: ChatListSync::default(),
+            push: PushRegistration::default(),
+            typing: crate::typing::OutgoingTyping::default(),
+            parent_fetcher: ParentFetcher::default(),
+            notify: None,
+            open_lookups: crate::open_lookups::OpenLookups::default(),
+        }
+    }
+
     fn flush_parent_fetches(&mut self) {
         let fetches = self.model.take_parent_fetches();
         if let Some(sender) = &self.parent_fetcher.0 {
@@ -1377,16 +1405,6 @@ impl Runtime {
         }
         output.push(EngineToUi::CommandResult { id: command_id });
         state.network = Some(RunningNetwork {
-            instance,
-            identity,
-            client: client.clone(),
-            model,
-            connection_attempt: 1,
-            device_online: true,
-            pending_sends: VecDeque::new(),
-            flushing_sends: false,
-            pending_reads: VecDeque::new(),
-            flushing_reads: false,
             hosted_reconnect,
             chat_list: ChatListSync {
                 fingerprint: snapshot_fingerprint.clone(),
@@ -1396,11 +1414,8 @@ impl Runtime {
                 ),
                 ..ChatListSync::default()
             },
-            push: PushRegistration::default(),
-            typing: crate::typing::OutgoingTyping::default(),
             parent_fetcher: self.parent_fetcher(&client, instance),
-            notify: None,
-            open_lookups: crate::open_lookups::OpenLookups::default(),
+            ..RunningNetwork::new(instance, identity, client.clone(), model)
         });
         let output = finish_timeline_turn(state, output);
         if restored_push {
@@ -1469,17 +1484,8 @@ impl Runtime {
             output.push(EngineToUi::PushedMessagesLoaded { network_id: id });
         }
         output.push(EngineToUi::CommandResult { id: command_id });
+        let identity = ConnectionIdentity::hosted(endpoint.clone());
         state.network = Some(RunningNetwork {
-            instance,
-            identity: ConnectionIdentity::hosted(endpoint.clone()),
-            client: client.clone(),
-            model,
-            connection_attempt: 1,
-            device_online: true,
-            pending_sends: VecDeque::new(),
-            flushing_sends: false,
-            pending_reads: VecDeque::new(),
-            flushing_reads: false,
             hosted_reconnect: Some(HostedReconnectConfig {
                 endpoint,
                 nickname,
@@ -1493,11 +1499,7 @@ impl Runtime {
                 ),
                 ..ChatListSync::default()
             },
-            push: PushRegistration::default(),
-            typing: crate::typing::OutgoingTyping::default(),
-            parent_fetcher: ParentFetcher::default(),
-            notify: None,
-            open_lookups: crate::open_lookups::OpenLookups::default(),
+            ..RunningNetwork::new(instance, identity, client.clone(), model)
         });
         let output = finish_timeline_turn(state, output);
         if restored_push {
@@ -6888,16 +6890,16 @@ mod tests {
     use super::{
         AuthenticationKind, ChatListSync, ConnectionAuthentication, ConnectionIdentity,
         ConnectionTransition, HistoryPageBounds, HostedReconnectConfig, MemberViews, NickMatch,
-        PUSH_REFRESH_INTERVAL, PushRegistration, QueuedSend, READ_RETRY_INITIAL, READ_RETRY_MAX,
-        ReadRetryState, RunningNetwork, Runtime, RuntimeState,
-        SNAPSHOT_WRITE_IMMEDIATE_RETRY_ATTEMPTS, attach_shell, completion_context,
-        connection_failure_notice, drain_events, fetch_history, fetch_history_page,
-        finish_history_page, flush_pending_sends, join_request_events, launch_monitor_budget, lock,
-        monitor_shown_direct_peers, next_connection_state, permanent_mark_read_error,
-        person_candidates, process_event, process_history, queue_read_advance, read_retry_delay,
-        record_read_advances, restore_target_rows, schedule_snapshot_write, spawn_history_fetch,
-        spawn_online_direct_resolution, spawn_read_marker_fetch, spawn_target_reconciliation,
-        start_read_flush, state_limit_events, target_sync_boundary, update_chat_list, utf16_len,
+        PUSH_REFRESH_INTERVAL, QueuedSend, READ_RETRY_INITIAL, READ_RETRY_MAX, ReadRetryState,
+        RunningNetwork, Runtime, RuntimeState, SNAPSHOT_WRITE_IMMEDIATE_RETRY_ATTEMPTS,
+        attach_shell, completion_context, connection_failure_notice, drain_events, fetch_history,
+        fetch_history_page, finish_history_page, flush_pending_sends, join_request_events,
+        launch_monitor_budget, lock, monitor_shown_direct_peers, next_connection_state,
+        permanent_mark_read_error, person_candidates, process_event, process_history,
+        queue_read_advance, read_retry_delay, record_read_advances, restore_target_rows,
+        schedule_snapshot_write, spawn_history_fetch, spawn_online_direct_resolution,
+        spawn_read_marker_fetch, spawn_target_reconciliation, start_read_flush, state_limit_events,
+        target_sync_boundary, update_chat_list, utf16_len,
     };
     use crate::{
         BufferId, BufferKind, CompletionCandidate, CompletionTrigger, ConnectionFailureReason,
@@ -9572,30 +9574,10 @@ async fn delay(duration: Duration) {
                 build_version: "weblounge test".into(),
                 update_ready: false,
                 inflight_send_cancel: None,
-                network: Some(RunningNetwork {
-                    instance: 1,
-                    identity: ConnectionIdentity::test_plain(),
-                    connection_attempt: 1,
-                    device_online: true,
-                    pending_sends: VecDeque::new(),
-                    flushing_sends: false,
-                    pending_reads: VecDeque::new(),
-                    flushing_reads: false,
-                    hosted_reconnect: None,
-                    chat_list: ChatListSync::default(),
-                    push: PushRegistration::default(),
-                    typing: crate::typing::OutgoingTyping::default(),
-                    parent_fetcher: super::ParentFetcher::default(),
-                    notify: None,
-                    open_lookups: crate::open_lookups::OpenLookups::default(),
+                network: Some(test_running_network(
                     client,
-                    model: NetworkModel::new(
-                        NetworkId(1),
-                        "Existing".into(),
-                        "weblounge".into(),
-                        50,
-                    ),
-                }),
+                    NetworkModel::new(NetworkId(1), "Existing".into(), "weblounge".into(), 50),
+                )),
             })),
             outbound,
         };
@@ -10065,27 +10047,12 @@ async fn delay(duration: Duration) {
         let snapshot = model.chat_list_snapshot("network".into());
         let runtime = Runtime {
             state: Arc::new(Mutex::new(runtime_state(RunningNetwork {
-                instance: 1,
-                identity: ConnectionIdentity::test_plain(),
-                connection_attempt: 1,
-                device_online: true,
-                pending_sends: VecDeque::new(),
-                flushing_sends: false,
-                pending_reads: VecDeque::new(),
-                flushing_reads: false,
-                hosted_reconnect: None,
                 chat_list: ChatListSync {
                     fingerprint: "network".into(),
                     snapshot: Some(snapshot.clone()),
                     ..ChatListSync::default()
                 },
-                push: PushRegistration::default(),
-                typing: crate::typing::OutgoingTyping::default(),
-                parent_fetcher: super::ParentFetcher::default(),
-                notify: None,
-                open_lookups: crate::open_lookups::OpenLookups::default(),
-                client,
-                model,
+                ..test_running_network(client, model)
             }))),
             outbound,
         };
@@ -10454,25 +10421,7 @@ async fn delay(duration: Duration) {
     }
 
     fn test_running_network(client: papo::Client, model: NetworkModel) -> RunningNetwork {
-        RunningNetwork {
-            instance: 1,
-            identity: ConnectionIdentity::test_plain(),
-            client,
-            model,
-            connection_attempt: 1,
-            device_online: true,
-            pending_sends: VecDeque::new(),
-            flushing_sends: false,
-            pending_reads: VecDeque::new(),
-            flushing_reads: false,
-            hosted_reconnect: None,
-            chat_list: ChatListSync::default(),
-            push: PushRegistration::default(),
-            typing: crate::typing::OutgoingTyping::default(),
-            parent_fetcher: super::ParentFetcher::default(),
-            notify: None,
-            open_lookups: crate::open_lookups::OpenLookups::default(),
-        }
+        RunningNetwork::new(1, ConnectionIdentity::test_plain(), client, model)
     }
 
     fn rejection_key_and_nick(output: EngineToUi) -> (EngineMessageKey, Option<String>) {
