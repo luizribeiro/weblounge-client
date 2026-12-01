@@ -455,3 +455,19 @@ async fn joining_on_another_network_is_refused() {
         }]
     ));
 }
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_check_whose_connection_was_replaced_still_tells_the_panel_to_search_again() {
+    let (runtime, mut receiver, mut wire, _room) = joined_room_runtime_with(&[]).await;
+    _ = search(&runtime, "carol", OpenScope::Switcher);
+    lock(&runtime.state)
+        .network
+        .as_mut()
+        .expect("network remains active")
+        .instance += 1;
+
+    tokio::time::advance(TYPING_PAUSE).await;
+
+    sources_changed(&mut receiver).await;
+    expect_marker_next(&runtime, &mut wire).await;
+}

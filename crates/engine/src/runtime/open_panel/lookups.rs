@@ -52,7 +52,10 @@ pub(super) fn start_paused_lookup<V, Answer>(
     let (client, landing) = (running.client.clone(), landing.clone());
     spawn_task(async move {
         delay(TYPING_PAUSE).await;
-        let mut next = landing.update(|all| lookups(all).paused(ticket)).flatten();
+        let Some(mut next) = landing.update(|all| lookups(all).paused(ticket)) else {
+            landing.land(|_| ());
+            return;
+        };
         while let Some(key) = next {
             let value = ask(client.clone(), key.clone()).await;
             next = landing
@@ -123,12 +126,13 @@ impl Landing {
         Some(apply(&mut running.open_lookups))
     }
 
-    /// Applies an answer and tells every tab to search again.
+    /// Applies an answer and tells every tab to search again. A replaced connection drops the
+    /// answer but still tells them, so a panel waiting on it asks the new connection.
     fn land<R>(&self, apply: impl FnOnce(&mut OpenLookups) -> R) -> Option<R> {
-        let applied = self.update(apply)?;
+        let applied = self.update(apply);
         let _ = self.outbound.send(EngineToUi::OpenSourcesChanged {
             network_id: self.network_id,
         });
-        Some(applied)
+        applied
     }
 }
