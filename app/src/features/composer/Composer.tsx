@@ -17,6 +17,7 @@ import type {
   TypingProjection,
 } from "../../engine/protocol";
 import { platformEnvironment } from "../../platform/environment";
+import { focusUnlessTouch } from "../../platform/focus-unless-touch";
 import {
   focusWithoutViewportPan,
   TouchTapGesture,
@@ -117,10 +118,8 @@ export function Composer(props: ComposerProps) {
   const attachments = createAttachmentController({
     uploads: () => props.uploads,
   });
-  const focusAfterOverlay = () => {
-    if (platform.environment().input !== "touch")
-      queueMicrotask(() => textarea?.focus({ preventScroll: true }));
-  };
+  const focusAfterOverlay = () =>
+    focusUnlessTouch(() => textarea, { preventScroll: true });
   const dropAttachment = () => {
     attachments.remove();
     setUploadNote(undefined);

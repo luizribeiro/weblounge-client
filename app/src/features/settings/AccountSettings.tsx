@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { platformEnvironment } from "../../platform/environment";
+import { focusUnlessTouch } from "../../platform/focus-unless-touch";
 import { t } from "../../strings";
 import { ExternalLinkIcon } from "../../ui/icons/ExternalLinkIcon";
 import { InlineConfirmation } from "../composer/InlineConfirmation";
@@ -23,14 +23,12 @@ export function AccountSettings(props: SettingsPageProps) {
 type SignOutStep = "idle" | "confirming" | "signing_out";
 
 function AccountRows(props: { readonly account: AccountControls }) {
-  const platform = platformEnvironment();
   const [step, setStep] = createSignal<SignOutStep>("idle");
   let signOutButton: HTMLButtonElement | undefined;
   const confirm = () => setStep("confirming");
   const cancel = () => {
     setStep("idle");
-    if (platform.environment().input !== "touch")
-      queueMicrotask(() => signOutButton?.focus());
+    focusUnlessTouch(() => signOutButton);
   };
   const signOut = () => {
     setStep("signing_out");

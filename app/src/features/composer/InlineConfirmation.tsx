@@ -1,5 +1,4 @@
-import { onMount } from "solid-js";
-import { platformEnvironment } from "../../platform/environment";
+import { focusUnlessTouch } from "../../platform/focus-unless-touch";
 import { t } from "../../strings";
 import { isHeldEnter } from "../../ui/held-enter";
 import styles from "../conversation/SimpleComposer.module.css";
@@ -18,9 +17,7 @@ interface InlineConfirmationProps {
  */
 export function InlineConfirmation(props: InlineConfirmationProps) {
   let confirm: HTMLButtonElement | undefined;
-  onMount(() => {
-    if (platformEnvironment().environment().input !== "touch") confirm?.focus();
-  });
+  focusUnlessTouch(() => confirm);
   return (
     <div
       aria-label={props.label}
