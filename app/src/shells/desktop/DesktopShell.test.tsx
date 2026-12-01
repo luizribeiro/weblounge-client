@@ -1089,7 +1089,7 @@ it.each([
     const composer = screen.getByRole("textbox", { name: "Message #room" });
     await waitFor(() => expect(composer).toHaveFocus());
 
-    fireEvent.keyDown(composer, { ctrlKey: true, shiftKey: true, key: "K" });
+    fireEvent.keyDown(composer, { ctrlKey: true, altKey: true, key: "k" });
     const field = await screen.findByRole("combobox", {
       name: "Search channels and people",
     });

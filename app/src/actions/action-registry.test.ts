@@ -948,3 +948,85 @@ function comma(init: KeyboardEventInit): KeyboardEvent {
     ...init,
   });
 }
+describe("opening a conversation", () => {
+  const chord = (key: string, modifiers: KeyboardEventInit) =>
+    new KeyboardEvent("keydown", { key, cancelable: true, ...modifiers });
+  const commandShiftK = chord("K", { metaKey: true, shiftKey: true });
+  const controlShiftK = chord("K", { ctrlKey: true, shiftKey: true });
+  const controlAltK = chord("k", { ctrlKey: true, altKey: true });
+  const commandT = chord("t", { metaKey: true });
+  const controlT = chord("t", { ctrlKey: true });
+  const shells: readonly {
+    readonly shell: string;
+    readonly platform: Platform;
+    readonly kind: ActionShell;
+    readonly labels: readonly string[];
+    readonly bound: readonly KeyboardEvent[];
+    readonly unbound: readonly KeyboardEvent[];
+  }[] = [
+    {
+      shell: "the Mac app",
+      platform: "macos",
+      kind: "tauri",
+      labels: ["⌘T", "⇧⌘K"],
+      bound: [commandT, commandShiftK],
+      unbound: [controlAltK],
+    },
+    {
+      shell: "native Linux",
+      platform: "linux",
+      kind: "tauri",
+      labels: ["Ctrl+Shift+K"],
+      bound: [controlShiftK],
+      unbound: [controlAltK, controlT],
+    },
+    {
+      shell: "the Mac web",
+      platform: "macos",
+      kind: "web",
+      labels: ["⇧⌘K"],
+      bound: [commandShiftK],
+      unbound: [commandT, controlAltK],
+    },
+    {
+      shell: "the Linux web",
+      platform: "linux",
+      kind: "web",
+      labels: ["Ctrl+Alt+K"],
+      bound: [controlAltK],
+      unbound: [controlShiftK, controlT],
+    },
+    {
+      shell: "the Windows web",
+      platform: "other",
+      kind: "web",
+      labels: ["Ctrl+Alt+K"],
+      bound: [controlAltK],
+      unbound: [controlShiftK, controlT],
+    },
+  ];
+
+  it.each(shells)(
+    "binds $shell's chords",
+    ({ platform, kind, labels, bound, unbound }) => {
+      const open = vi.fn();
+      const registry = new ActionRegistry(
+        { "buffer.open": open },
+        platform,
+        [],
+        undefined,
+        kind,
+      );
+
+      expect(
+        registry.help(context).find(({ id }) => id === "buffer.open")?.shortcut
+          ?.labels,
+      ).toEqual(labels);
+      for (const event of bound)
+        expect(registry.handleKeydown(event, context)).toBe(true);
+      for (const event of unbound)
+        expect(registry.handleKeydown(event, context)).toBe(false);
+      expect(open).toHaveBeenCalledTimes(bound.length);
+    },
+  );
+});

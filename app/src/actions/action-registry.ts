@@ -228,10 +228,23 @@ const specs: readonly ActionSpec[] = [
     { ...mod(".", "⇧⌘.", "Ctrl+Shift+."), shift: true, shells: ["web"] },
   ]),
   {
-    ...command("buffer.open", t("action.open_buffer"), alwaysAvailable, {
-      ...mod("k", "⇧⌘K", "Ctrl+Shift+K"),
-      shift: true,
-    }),
+    // Browsers own Mod+T, and Firefox owns Ctrl+Shift+K on Linux and Windows.
+    ...command("buffer.open", t("action.open_buffer"), alwaysAvailable, [
+      { ...mod("t", "⌘T", "Ctrl+T"), platforms: ["macos"], shells: ["tauri"] },
+      { ...mod("k", "⇧⌘K", "Ctrl+Shift+K"), shift: true, shells: ["tauri"] },
+      {
+        ...mod("k", "⇧⌘K", "Ctrl+Shift+K"),
+        shift: true,
+        platforms: ["macos"],
+        shells: ["web"],
+      },
+      {
+        ...mod("k", "⌃⌥K", "Ctrl+Alt+K"),
+        alt: true,
+        platforms: ["linux", "other"],
+        shells: ["web"],
+      },
+    ]),
     surfaces: ["help"],
   },
   {

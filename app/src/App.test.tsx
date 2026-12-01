@@ -1977,7 +1977,7 @@ it("shows a refused open-panel join like a refused /join", async () => {
   const composer = await screen.findByRole("textbox", {
     name: "Message #home",
   });
-  fireEvent.keyDown(composer, { ctrlKey: true, shiftKey: true, key: "K" });
+  fireEvent.keyDown(composer, { ctrlKey: true, altKey: true, key: "k" });
   const field = await screen.findByRole("combobox", {
     name: "Search channels and people",
   });
