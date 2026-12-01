@@ -52,7 +52,7 @@ import {
   pushScreen,
 } from "./mobile-navigation";
 import { createNotifyFeedback } from "./notify-feedback";
-import type { NotifyTarget } from "./notify-picker";
+import { bufferTarget, type NotifyTarget } from "./notify-picker";
 import {
   type PushMotion,
   type ReleasedSwipe,
@@ -247,6 +247,10 @@ export function MobileShell(props: MobileShellProps) {
     openPage({ kind: "settings", page });
   const openNotifications = (target: NotifyTarget) =>
     openPage({ kind: "notify", target });
+  const openBufferNotifications = (buffer: BufferProjection | undefined) => {
+    const target = buffer === undefined ? undefined : bufferTarget(buffer);
+    if (target !== undefined) openNotifications(target);
+  };
   const runShellMenuAction = (action: ShellMenuAction) => {
     if (action !== "settings.open") return;
     if (
@@ -347,7 +351,8 @@ export function MobileShell(props: MobileShellProps) {
     if (detailsBufferId() === removal.bufferId) setDetailsBufferId(undefined);
     if (leaveConfirmation()?.bufferId === removal.bufferId)
       setLeaveConfirmation(undefined);
-    if (showsBuffer(stack().active, removal.bufferId)) {
+    const active = stack().active;
+    if (active.kind === "chat" && active.bufferId === removal.bufferId) {
       setDrawerBufferId(undefined);
       replaceWithRoot();
     }
@@ -827,9 +832,7 @@ export function MobileShell(props: MobileShellProps) {
           )}
           onDismiss={dismissChatActions}
           onMarkRead={() => markRead(actionSheetBuffer() as BufferProjection)}
-          onOpenNotifications={(sheetBuffer) =>
-            openNotifications({ kind: "buffer", bufferId: sheetBuffer.id })
-          }
+          onOpenNotifications={openBufferNotifications}
           onToggleMute={toggleMute}
           onRequestClose={() =>
             requestClose(actionSheetBuffer() as BufferProjection)
@@ -847,12 +850,7 @@ export function MobileShell(props: MobileShellProps) {
           }
           onMembers={() => openMembers(detailsBuffer()?.id ?? 0)}
           notify={detailsBuffer()?.notify}
-          onNotifications={() =>
-            openNotifications({
-              kind: "buffer",
-              bufferId: detailsBuffer()?.id ?? 0,
-            })
-          }
+          onNotifications={() => openBufferNotifications(detailsBuffer())}
           title={detailsBuffer()?.title ?? ""}
         />
       )}
@@ -932,16 +930,6 @@ export function MobileShell(props: MobileShellProps) {
         />
       )}
     </main>
-  );
-}
-
-/** A chat, or a Notifications page opened for its buffer, can't outlive the buffer. */
-function showsBuffer(screen: MobileScreenState, bufferId: number): boolean {
-  if (screen.kind === "chat") return screen.bufferId === bufferId;
-  return (
-    screen.kind === "notify" &&
-    screen.target.kind === "buffer" &&
-    screen.target.bufferId === bufferId
   );
 }
 

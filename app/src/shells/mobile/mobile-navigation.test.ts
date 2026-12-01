@@ -71,7 +71,7 @@ describe("mobile stack navigation", () => {
   it("pushes a conversation's Notifications page and drops it when a chat opens", () => {
     const notify = {
       kind: "notify",
-      target: { kind: "buffer", bufferId: 4 },
+      target: { networkId: 1, conversation: { kind: "channel", name: "#ops" } },
     } as const;
     const chat = pushChat(createMobileStack(), 4, true);
     const page = finishTransition(pushScreen(chat, notify, false));

@@ -216,7 +216,6 @@ export function MobileScreen(props: MobileScreenProps) {
           onOpenPage={(page) => props.onOpenSettings?.(page)}
           onOpenNotifyException={(row) =>
             props.onOpenNotifications?.({
-              kind: "exception",
               networkId: row.networkId,
               conversation: row.exception.conversation,
             })

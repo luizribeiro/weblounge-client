@@ -9,17 +9,11 @@ import {
   networkLevel,
 } from "../../features/settings/notify-settings";
 
-/**
- * The conversation a Notifications page is about: an open buffer, or an exception Settings
- * lists, which may name a conversation that isn't open here (a closed DM keeps its, N8).
- */
-export type NotifyTarget =
-  | { readonly kind: "buffer"; readonly bufferId: number }
-  | {
-      readonly kind: "exception";
-      readonly networkId: NetworkId;
-      readonly conversation: NotifyConversation;
-    };
+/** The conversation a Notifications page is about, open here or not (a closed DM keeps its exception, N8). */
+export interface NotifyTarget {
+  readonly networkId: NetworkId;
+  readonly conversation: NotifyConversation;
+}
 
 /** What the page shows, and how a choice reaches the engine. */
 export interface NotifySubject {
@@ -38,23 +32,50 @@ export type NotifyPick =
   | { readonly kind: "level"; readonly level: NotifyLevel | null }
   | { readonly kind: "mute"; readonly muted: boolean };
 
+/** A buffer's page, once its network's rules have loaded. */
+export function bufferTarget(
+  buffer: BufferProjection,
+): NotifyTarget | undefined {
+  return buffer.notify === undefined
+    ? undefined
+    : {
+        networkId: buffer.network_id,
+        conversation: buffer.notify.conversation,
+      };
+}
+
+/**
+ * The rules list every conversation that differs from its network, so one they don't list
+ * follows it. An open buffer only lends its display name.
+ */
 export function notifySubject(
-  target: NotifyTarget,
+  { networkId, conversation }: NotifyTarget,
   buffers: readonly BufferProjection[],
   networks: readonly NetworkNotify[],
 ): NotifySubject | undefined {
-  const buffer =
-    target.kind === "buffer"
-      ? buffers.find(({ id }) => id === target.bufferId)
-      : buffers.find(
-          (candidate) =>
-            candidate.network_id === target.networkId &&
-            namesConversation(candidate, target.conversation),
-        );
-  if (buffer !== undefined) return openSubject(buffer, networks);
-  return target.kind === "exception"
-    ? closedSubject(target, networks)
-    : undefined;
+  const network = networks.find(
+    (candidate) => candidate.networkId === networkId,
+  );
+  if (network === undefined) return undefined;
+  const exception = network.rules.exceptions.find((candidate) =>
+    sameConversation(candidate.conversation, conversation),
+  );
+  const buffer = buffers.find(
+    (candidate) =>
+      candidate.network_id === networkId &&
+      candidate.notify !== undefined &&
+      sameConversation(candidate.notify.conversation, conversation),
+  );
+  return {
+    networkId,
+    kind: conversation.kind,
+    title: buffer?.title ?? conversationName(conversation),
+    level: exception?.level ?? null,
+    muted: exception?.muted ?? false,
+    networkLevel: networkLevel(network.rules),
+    source: network.rules.source,
+    conversation,
+  };
 }
 
 export function pickChange(
@@ -66,56 +87,11 @@ export function pickChange(
     : { kind: "mute", conversation, muted: pick.muted };
 }
 
-function openSubject(
-  buffer: BufferProjection,
-  networks: readonly NetworkNotify[],
-): NotifySubject | undefined {
-  const network = networks.find(
-    ({ networkId }) => networkId === buffer.network_id,
-  );
-  if (
-    network === undefined ||
-    buffer.notify === undefined ||
-    buffer.kind === "server"
-  )
-    return undefined;
-  return {
-    networkId: network.networkId,
-    kind: buffer.kind,
-    title: buffer.title,
-    level: buffer.notify.set,
-    muted: buffer.notify.muted,
-    networkLevel: networkLevel(network.rules),
-    source: network.rules.source,
-    conversation: buffer.notify.conversation,
-  };
-}
-
-function closedSubject(
-  target: Extract<NotifyTarget, { kind: "exception" }>,
-  networks: readonly NetworkNotify[],
-): NotifySubject | undefined {
-  const network = networks.find(
-    ({ networkId }) => networkId === target.networkId,
-  );
-  if (network === undefined) return undefined;
-  const exception = network.rules.exceptions.find((candidate) =>
-    sameConversation(candidate.conversation, target.conversation),
-  );
-  return {
-    networkId: network.networkId,
-    kind: target.conversation.kind,
-    title: conversationName(target.conversation),
-    level: exception?.level ?? null,
-    muted: exception?.muted ?? false,
-    networkLevel: networkLevel(network.rules),
-    source: network.rules.source,
-    conversation: target.conversation,
-  };
-}
-
-function sameConversation(a: NotifyConversation, b: NotifyConversation) {
-  return conversationName(a) === conversationName(b) && a.kind === b.kind;
+function sameConversation(
+  a: NotifyConversation,
+  b: NotifyConversation,
+): boolean {
+  return a.kind === b.kind && conversationName(a) === conversationName(b);
 }
 
 function conversationName(conversation: NotifyConversation): string {
@@ -123,31 +99,3 @@ function conversationName(conversation: NotifyConversation): string {
     ? conversation.name
     : conversation.nick;
 }
-
-/**
- * The engine names exceptions casefolded and buffers by display name, so an open buffer is
- * matched by folding its title under ascii and rfc1459 alike.
- */
-function namesConversation(
-  buffer: BufferProjection,
-  conversation: NotifyConversation,
-): boolean {
-  if (buffer.kind !== conversation.kind) return false;
-  const name = conversationName(conversation);
-  const lower = buffer.title.toLowerCase();
-  return lower === name || rfc1459Fold(lower) === name;
-}
-
-function rfc1459Fold(lower: string): string {
-  return lower.replace(
-    /[[\]\\~]/gu,
-    (character) => rfc1459Pairs[character] ?? character,
-  );
-}
-
-const rfc1459Pairs: Readonly<Record<string, string>> = {
-  "[": "{",
-  "]": "}",
-  "\\": "|",
-  "~": "^",
-};

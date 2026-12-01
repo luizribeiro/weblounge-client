@@ -31,6 +31,12 @@ const ops: BufferProjection = {
   },
 };
 
+const opsTarget = {
+  networkId: 1,
+  conversation: { kind: "channel", name: "#ops" },
+} as const;
+const benderTarget = { networkId: 1, conversation: mutedBender.conversation };
+
 const bender: BufferProjection = {
   ...ops,
   id: 8,
@@ -71,7 +77,7 @@ function setup(
 
 describe("MobileNotifyPicker", () => {
   it("offers a channel's levels with Default naming the network's", () => {
-    const { onChange } = setup({ kind: "buffer", bufferId: 7 });
+    const { onChange } = setup(opsTarget);
 
     expect(
       screen.getByRole("heading", { name: "Notifications" }),
@@ -103,7 +109,7 @@ describe("MobileNotifyPicker", () => {
   });
 
   it("mutes a channel from its switch and says where the rules apply", () => {
-    const { onChange } = setup({ kind: "buffer", bufferId: 7 });
+    const { onChange } = setup(opsTarget);
 
     const mute = screen.getByRole("switch", { name: "Mute #ops" });
     expect(mute).toHaveAccessibleDescription(
@@ -119,10 +125,9 @@ describe("MobileNotifyPicker", () => {
   });
 
   it("shows a direct message only its Mute switch", () => {
-    setup(
-      { kind: "buffer", bufferId: 8 },
-      { rules: notifyRules({ source: "device" }) },
-    );
+    setup(benderTarget, {
+      rules: notifyRules({ source: "device", exceptions: [mutedBender] }),
+    });
 
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Mute bender" })).toBeChecked();
@@ -130,15 +135,12 @@ describe("MobileNotifyPicker", () => {
   });
 
   it("shows a refused change on the page", () => {
-    setup(
-      { kind: "buffer", bufferId: 7 },
-      {
-        refusal: {
-          control: "exceptions",
-          messageKey: "engine.notify_rules_full",
-        },
+    setup(opsTarget, {
+      refusal: {
+        control: "exceptions",
+        messageKey: "engine.notify_rules_full",
       },
-    );
+    });
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "Too many exceptions on this network. Reset one first.",
@@ -146,14 +148,10 @@ describe("MobileNotifyPicker", () => {
   });
 
   it("mutes and unmutes a closed DM's exception by its name", () => {
-    const { onChange, setRules } = setup(
-      {
-        kind: "exception",
-        networkId: 1,
-        conversation: mutedBender.conversation,
-      },
-      { buffers: [ops], rules: notifyRules({ exceptions: [mutedBender] }) },
-    );
+    const { onChange, setRules } = setup(benderTarget, {
+      buffers: [ops],
+      rules: notifyRules({ exceptions: [mutedBender] }),
+    });
 
     const mute = screen.getByRole("switch", { name: "Mute bender" });
     expect(mute).toBeChecked();

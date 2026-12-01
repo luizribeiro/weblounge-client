@@ -7,7 +7,12 @@ import {
   notifyRules,
   opsOnMentions,
 } from "../../features/settings/notify-rules-fixture";
-import { type NotifySubject, notifySubject, pickChange } from "./notify-picker";
+import {
+  bufferTarget,
+  type NotifySubject,
+  notifySubject,
+  pickChange,
+} from "./notify-picker";
 
 const ops: BufferProjection = {
   id: 7,
@@ -20,10 +25,10 @@ const ops: BufferProjection = {
   unread: 0,
   mentions: 0,
   notify: {
-    conversation: { kind: "channel", name: "#ops" },
+    conversation: opsOnMentions.conversation,
     effective: "mentions",
     set: "mentions",
-    network: "every",
+    network: "nothing",
     muted: false,
   },
 };
@@ -46,50 +51,35 @@ const openOps: NotifySubject = {
   muted: false,
   networkLevel: "nothing",
   source: "device",
-  conversation: { kind: "channel", name: "#ops" },
+  conversation: opsOnMentions.conversation,
 };
 
-describe("notifySubject", () => {
-  it("reads an open conversation from its buffer", () => {
-    expect(
-      notifySubject({ kind: "buffer", bufferId: 7 }, [ops], networks),
-    ).toEqual(openOps);
+describe("bufferTarget", () => {
+  it("names a buffer's conversation once its network's rules load", () => {
+    expect(bufferTarget(ops)).toEqual({
+      networkId: 1,
+      conversation: opsOnMentions.conversation,
+    });
+    const { notify: _, ...unruled } = ops;
+    expect(bufferTarget(unruled)).toBeUndefined();
   });
+});
 
-  it("finds an exception's conversation when it is open here", () => {
+describe("notifySubject", () => {
+  it("reads a conversation's exception and takes an open buffer's title", () => {
     expect(
       notifySubject(
-        {
-          kind: "exception",
-          networkId: 1,
-          conversation: opsOnMentions.conversation,
-        },
+        { networkId: 1, conversation: opsOnMentions.conversation },
         [ops],
         networks,
       ),
     ).toEqual(openOps);
-    const bracketed = { ...ops, title: "#[Ops]" };
-    expect(
-      notifySubject(
-        {
-          kind: "exception",
-          networkId: 1,
-          conversation: { kind: "channel", name: "#{ops}" },
-        },
-        [bracketed],
-        networks,
-      )?.title,
-    ).toBe("#[Ops]");
   });
 
-  it("reads a closed conversation's exception by name", () => {
+  it("names a closed conversation as the rules do", () => {
     expect(
       notifySubject(
-        {
-          kind: "exception",
-          networkId: 1,
-          conversation: mutedBender.conversation,
-        },
+        { networkId: 1, conversation: mutedBender.conversation },
         [ops],
         networks,
       ),
@@ -105,31 +95,23 @@ describe("notifySubject", () => {
     });
   });
 
-  it("shows a reset closed conversation as following its network", () => {
-    const reset = [networkNotify({ rules: notifyRules() })];
+  it("shows a conversation the rules don't list as following its network", () => {
     expect(
       notifySubject(
-        {
-          kind: "exception",
-          networkId: 1,
-          conversation: mutedBender.conversation,
-        },
+        { networkId: 1, conversation: mutedBender.conversation },
         [],
-        reset,
+        [networkNotify({ rules: notifyRules() })],
       ),
     ).toMatchObject({ level: null, muted: false, networkLevel: "every" });
   });
 
-  it("has nothing to show before the network's rules load or once the buffer goes", () => {
-    const { notify: _, ...unruled } = ops;
+  it("has nothing to show before the network's rules load", () => {
     expect(
-      notifySubject({ kind: "buffer", bufferId: 7 }, [unruled], networks),
-    ).toBeUndefined();
-    expect(
-      notifySubject({ kind: "buffer", bufferId: 7 }, [], networks),
-    ).toBeUndefined();
-    expect(
-      notifySubject({ kind: "buffer", bufferId: 7 }, [ops], []),
+      notifySubject(
+        { networkId: 1, conversation: opsOnMentions.conversation },
+        [ops],
+        [],
+      ),
     ).toBeUndefined();
   });
 });
@@ -138,15 +120,18 @@ describe("pickChange", () => {
   it("names the conversation, open here or not", () => {
     expect(pickChange(openOps, { kind: "level", level: null })).toEqual({
       kind: "conversation_level",
-      conversation: { kind: "channel", name: "#ops" },
+      conversation: opsOnMentions.conversation,
       level: null,
     });
-    const bender = { kind: "direct", nick: "bender" } as const;
     expect(
       pickChange(
-        { ...openOps, kind: "direct", conversation: bender },
-        { kind: "mute", muted: true },
+        { ...openOps, kind: "direct", conversation: mutedBender.conversation },
+        { kind: "mute", muted: false },
       ),
-    ).toEqual({ kind: "mute", conversation: bender, muted: true });
+    ).toEqual({
+      kind: "mute",
+      conversation: mutedBender.conversation,
+      muted: false,
+    });
   });
 });
