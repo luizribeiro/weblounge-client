@@ -13,7 +13,7 @@ const MIN_SEARCHED_TERM: usize = 3;
 /// The server's answers to the open panel, and the lookups in flight, for one connection.
 #[derive(Debug, Default)]
 pub(crate) struct OpenLookups {
-    pub(crate) list: ChannelList,
+    pub(crate) list: ListCache,
     /// Typed nicks the server confirmed (`Some`) or denied, keyed by folded nick.
     pub(crate) nicks: PausedLookups<Option<Person>>,
     /// Channels matching a typed term, keyed by `LIST` mask, on networks too big to list whole.
@@ -30,14 +30,14 @@ pub(crate) enum ListOutcome {
 
 /// The network's whole channel list, asked for at most once per freshness window.
 #[derive(Debug, Default)]
-pub(crate) struct ChannelList {
+pub(crate) struct ListCache {
     channels: Vec<ListedChannel>,
     answered_at: Option<SystemTime>,
     loading: bool,
     too_large: bool,
 }
 
-impl ChannelList {
+impl ListCache {
     /// Whether the caller should send `LIST` now: nothing is in flight and the last answer, or
     /// failure, is older than the window.
     pub(crate) fn claim(&mut self, now: SystemTime) -> bool {
@@ -94,7 +94,7 @@ pub(crate) fn channel_search_mask(term: &str) -> Option<String> {
 mod tests {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use super::{ChannelList, LIST_FRESH_FOR, ListOutcome, channel_search_mask, searches_by_mask};
+    use super::{LIST_FRESH_FOR, ListCache, ListOutcome, channel_search_mask, searches_by_mask};
     use crate::open_panel::ListedChannel;
 
     fn at(seconds: u64) -> SystemTime {
@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn one_list_serves_every_open_within_the_window() {
-        let mut list = ChannelList::default();
+        let mut list = ListCache::default();
 
         assert!(list.claim(at(0)));
         assert!(!list.claim(at(1)));
@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn a_failure_keeps_the_old_list_and_waits_out_the_window_too() {
-        let mut list = ChannelList::default();
+        let mut list = ListCache::default();
         assert!(list.claim(at(0)));
         list.finish(ListOutcome::Listed(lounge()), at(0));
         assert!(list.claim(at(400)));
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn a_list_too_large_for_papo_is_never_asked_for_again() {
-        let mut list = ChannelList::default();
+        let mut list = ListCache::default();
         assert!(list.claim(at(0)));
 
         list.finish(ListOutcome::TooLarge, at(1));
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn a_clock_that_went_back_asks_once_more() {
-        let mut list = ChannelList::default();
+        let mut list = ListCache::default();
         assert!(list.claim(at(100)));
         list.finish(ListOutcome::Listed(lounge()), at(100));
 
