@@ -40,6 +40,25 @@
           ]
         },
         {
+          "identifier": "concierge-page",
+          "description": "Lets the concierge sign-in pages drag and zoom the window from their top strip on macOS, and nothing else.",
+          "platforms": [
+            "macOS"
+          ],
+          "windows": [
+            "main"
+          ],
+          "remote": {
+            "urls": [
+              "https://members.weblounge.org/*"
+            ]
+          },
+          "permissions": [
+            "core:window:allow-start-dragging",
+            "core:window:allow-internal-toggle-maximize"
+          ]
+        },
+        {
           "identifier": "remote-page-ios",
           "description": "Lets the hosted app register for APNs, keep its push route keys where the notification extension can read them, manage the badge and delivered notifications, and open its notification settings on iOS, and nothing else.",
           "platforms": [

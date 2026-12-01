@@ -2,7 +2,8 @@
 
 use tauri::Url;
 
-const APP_HOSTS: &[&str] = &["beta.weblounge.org", "members.weblounge.org"];
+pub const CONCIERGE_HOST: &str = "members.weblounge.org";
+const APP_HOSTS: &[&str] = &["beta.weblounge.org", CONCIERGE_HOST];
 const IN_PAGE_SCHEMES: &[&str] = &["about", "blob", "data"];
 const EXTERNAL_SCHEMES: &[&str] = &["http", "https", "mailto"];
 
@@ -39,6 +40,14 @@ mod tests {
     use super::*;
     use RequestKind::{Navigation, NewWindow};
     use Route::{Drop, OpenExternally, Stay};
+
+    #[test]
+    fn keeps_the_concierge_sign_in_in_the_window() {
+        let url = format!("https://{CONCIERGE_HOST}/login")
+            .parse()
+            .expect("URL");
+        assert_eq!(route(Navigation, &url), Stay);
+    }
 
     #[test]
     fn routes_every_kind_of_url() {

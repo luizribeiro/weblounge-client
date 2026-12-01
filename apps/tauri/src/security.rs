@@ -8,6 +8,7 @@ mod tests {
     use weblounge_native_bridge::NativeCommand;
 
     use crate::{
+        navigation::CONCIERGE_HOST,
         page_commands::PAGE_COMMANDS,
         window::{APP_URL, MAIN_LABEL},
     };
@@ -36,12 +37,20 @@ mod tests {
             .clone()
     }
 
-    fn assert_scoped_to_the_hosted_page(capability: &Value) {
+    fn assert_scoped_to(capability: &Value, origin: &str) {
         assert_eq!(capability["windows"], json!([MAIN_LABEL]));
-        assert_eq!(
-            capability["remote"]["urls"],
-            json!([format!("{APP_URL}/*")])
-        );
+        assert_eq!(capability["remote"]["urls"], json!([format!("{origin}/*")]));
+    }
+
+    fn assert_scoped_to_the_hosted_page(capability: &Value) {
+        assert_scoped_to(capability, APP_URL);
+    }
+
+    fn capability(identifier: &str) -> Value {
+        capabilities()
+            .into_iter()
+            .find(|capability| capability["identifier"] == identifier)
+            .expect("capability is declared")
     }
 
     fn permissions_on(platform: &str) -> Vec<Value> {
@@ -65,13 +74,31 @@ mod tests {
             .collect();
         assert_eq!(
             identifiers,
-            [json!("remote-page"), json!("remote-page-ios")]
+            [
+                json!("remote-page"),
+                json!("concierge-page"),
+                json!("remote-page-ios")
+            ]
+        );
+    }
+
+    #[test]
+    fn concierge_pages_may_only_drag_and_zoom_the_window_on_macos() {
+        let capability = capability("concierge-page");
+        assert_scoped_to(&capability, &format!("https://{CONCIERGE_HOST}"));
+        assert_eq!(capability["platforms"], json!(["macOS"]));
+        assert_eq!(
+            capability["permissions"],
+            json!([
+                "core:window:allow-start-dragging",
+                "core:window:allow-internal-toggle-maximize"
+            ])
         );
     }
 
     #[test]
     fn remote_page_may_only_use_the_badge_notifications_and_window_chrome_on_macos() {
-        let capability = &capabilities()[0];
+        let capability = &capability("remote-page");
         assert_scoped_to_the_hosted_page(capability);
         assert_eq!(capability["platforms"], json!(["macOS"]));
         assert_eq!(
@@ -95,7 +122,7 @@ mod tests {
 
     #[test]
     fn remote_page_may_use_the_native_bridge_commands_on_ios_only() {
-        let capability = &capabilities()[1];
+        let capability = &capability("remote-page-ios");
         assert_scoped_to_the_hosted_page(capability);
         assert_eq!(capability["platforms"], json!(["iOS"]));
         assert_eq!(capability["permissions"], json!(IOS_PERMISSIONS));
