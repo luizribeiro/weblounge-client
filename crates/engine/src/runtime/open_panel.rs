@@ -122,6 +122,19 @@ impl ChannelSource {
 
 /// Past DM peers, then members of joined channels, then watched peers; never this account.
 fn known_people(model: &NetworkModel, state: &papo::State) -> Vec<Person> {
+    let mut watched = state.monitored().cloned().collect::<Vec<_>>();
+    watched.sort();
+    model
+        .direct_peers()
+        .into_iter()
+        .chain(member_nicks(state))
+        .chain(watched)
+        .filter(|nick| !is_own_nick(state, nick.as_str()))
+        .map(|nick| person(model, state, &nick))
+        .collect()
+}
+
+fn member_nicks(state: &papo::State) -> Vec<papo::Nick> {
     let mut members = state
         .channels()
         .flat_map(|channel| channel.members().map(papo::Member::nick))
@@ -129,20 +142,15 @@ fn known_people(model: &NetworkModel, state: &papo::State) -> Vec<Person> {
         .collect::<Vec<_>>();
     members.sort();
     members.dedup();
-    let mut watched = state.monitored().cloned().collect::<Vec<_>>();
-    watched.sort();
-    model
-        .direct_peers()
-        .into_iter()
-        .chain(members)
-        .chain(watched)
-        .filter(|nick| !is_own_nick(state, nick.as_str()))
-        .map(|nick| Person {
-            presence: model.person_presence(state, &nick),
-            bot: crate::direct_peer::bot(state, &nick, false),
-            nick: nick.to_string(),
-        })
-        .collect()
+    members
+}
+
+fn person(model: &NetworkModel, state: &papo::State, nick: &papo::Nick) -> Person {
+    Person {
+        presence: model.person_presence(state, nick),
+        bot: crate::direct_peer::bot(state, nick, false),
+        nick: nick.to_string(),
+    }
 }
 
 fn joined_channels(model: &NetworkModel) -> Vec<JoinedChannel> {
