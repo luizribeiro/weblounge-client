@@ -8,6 +8,7 @@ use crate::{
 };
 
 pub(crate) const LIST_FRESH_FOR: Duration = Duration::from_mins(5);
+const MIN_SEARCHED_TERM: usize = 3;
 
 /// The server's answers to the open panel, and the lookups in flight, for one connection.
 #[derive(Debug, Default)]
@@ -15,6 +16,8 @@ pub(crate) struct OpenLookups {
     pub(crate) list: ChannelList,
     /// Typed nicks the server confirmed (`Some`) or denied, keyed by folded nick.
     pub(crate) nicks: PausedLookups<Option<Person>>,
+    /// Channels matching a typed term, keyed by `LIST` mask, on networks too big to list whole.
+    pub(crate) channel_searches: PausedLookups<Vec<ListedChannel>>,
 }
 
 /// How a full `LIST` ended.
@@ -79,11 +82,19 @@ pub(crate) fn searches_by_mask(elist: Option<&str>) -> bool {
     })
 }
 
+/// The `LIST` mask for a typed term of three or more characters, or none for a term that would
+/// widen or split the mask.
+pub(crate) fn channel_search_mask(term: &str) -> Option<String> {
+    (term.chars().count() >= MIN_SEARCHED_TERM
+        && !term.contains(|character: char| "*?,".contains(character) || character.is_whitespace()))
+    .then(|| format!("*{term}*"))
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use super::{ChannelList, LIST_FRESH_FOR, ListOutcome, searches_by_mask};
+    use super::{ChannelList, LIST_FRESH_FOR, ListOutcome, channel_search_mask, searches_by_mask};
     use crate::open_panel::ListedChannel;
 
     fn at(seconds: u64) -> SystemTime {
@@ -155,5 +166,15 @@ mod tests {
         assert!(!searches_by_mask(Some("U")));
         assert!(!searches_by_mask(Some("")));
         assert!(!searches_by_mask(None));
+    }
+
+    #[test]
+    fn a_search_mask_needs_three_plain_characters() {
+        assert_eq!(channel_search_mask("rust"), Some("*rust*".into()));
+        assert_eq!(channel_search_mask("café"), Some("*café*".into()));
+        assert_eq!(channel_search_mask("ru"), None);
+        assert_eq!(channel_search_mask("ru*t"), None);
+        assert_eq!(channel_search_mask("a,b,c"), None);
+        assert_eq!(channel_search_mask("big room"), None);
     }
 }

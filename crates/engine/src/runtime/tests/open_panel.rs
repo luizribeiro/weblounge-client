@@ -325,3 +325,58 @@ async fn a_nick_known_here_or_a_cleared_query_asks_nothing() {
 
     expect_marker_next(&runtime, &mut wire).await;
 }
+
+/// Makes the test server advertise `LIST` mask filters, as Libera does.
+async fn advertise_mask_search(runtime: &Runtime, wire: &mut Wire) {
+    wire.server(":offline.test 005 weblounge SAFELIST ELIST=CMNTU :are supported by this server")
+        .await;
+    let client = lock(&runtime.state)
+        .network
+        .as_ref()
+        .expect("network remains active")
+        .client
+        .clone();
+    while client.snapshot().isupport().elist().is_none() {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_network_that_filters_by_mask_is_searched_after_a_pause_and_never_listed_whole() {
+    let (runtime, mut receiver, mut wire, _room) = joined_room_runtime_with(&[]).await;
+    advertise_mask_search(&runtime, &mut wire).await;
+
+    assert_eq!(answer(&runtime, "", OpenScope::Panel), (Vec::new(), false));
+    type_slowly(&runtime, "#rust", OpenScope::Panel, HUMAN_KEYSTROKE).await;
+    tokio::time::advance(TYPING_PAUSE).await;
+
+    assert_eq!(wire.next_sent().await, "LIST *rust*");
+    assert_eq!(
+        answer(&runtime, "#rust", OpenScope::Panel),
+        (Vec::new(), true)
+    );
+    wire.server(":offline.test 322 weblounge #rust 900 :[+nt] the language")
+        .await;
+    wire.server(":offline.test 322 weblounge #rustaceans 40 :crabs")
+        .await;
+    wire.server(":offline.test 323 weblounge :End of LIST")
+        .await;
+    sources_changed(&mut receiver).await;
+
+    assert_eq!(
+        answer(&runtime, "#rust", OpenScope::Panel),
+        (
+            vec![
+                listed("#rust", Some("the language"), 900),
+                listed("#rustaceans", Some("crabs"), 40),
+            ],
+            false
+        )
+    );
+    assert_eq!(
+        answer(&runtime, "#ru", OpenScope::Panel),
+        (vec![OpenRow::NewChannel { name: "#ru".into() }], false)
+    );
+    tokio::time::advance(TYPING_PAUSE).await;
+    expect_marker_next(&runtime, &mut wire).await;
+}
