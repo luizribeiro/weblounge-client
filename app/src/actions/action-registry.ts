@@ -245,7 +245,6 @@ const specs: readonly ActionSpec[] = [
         shells: ["web"],
       },
     ]),
-    surfaces: ["help"],
   },
   {
     ...command("buffer.open-direct", t("action.open_direct"), alwaysAvailable),

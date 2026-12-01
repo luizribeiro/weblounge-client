@@ -20,6 +20,17 @@ export function omnibarMode(query: string): OmnibarMode {
   return "buffers";
 }
 
+const actionModes: Partial<Readonly<Record<ActionId, OmnibarMode>>> = {
+  "buffer.open": "open",
+  "palette.open": "commands",
+  "switcher.open": "buffers",
+};
+
+/** The omnibar mode an action opens, which the palette switches to in place. */
+export function actionMode(id: ActionId): OmnibarMode | undefined {
+  return actionModes[id];
+}
+
 export function modePrefix(mode: OmnibarMode): string {
   return modePrefixes[mode];
 }

@@ -17,7 +17,7 @@ export const messages = {
   "action.next_buffer": "Next buffer",
   "action.notify_level": "Change a channel's notifications",
   "action.notify_settings": "Notification settings",
-  "action.open_buffer": "Join a channel or start a direct message",
+  "action.open_buffer": "Open a conversation",
   "action.open_direct": "Open direct message",
   "action.palette": "Command palette",
   "action.previous_buffer": "Previous buffer",

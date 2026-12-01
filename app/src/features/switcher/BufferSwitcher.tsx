@@ -26,6 +26,7 @@ import {
 } from "./buffer-switcher-model";
 import { ChordHint } from "./ChordHint";
 import {
+  actionMode,
   modePrefix,
   modeQuery,
   type OmnibarMode,
@@ -185,7 +186,13 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
     restoreInvoker = false;
     props.onOpen(entry.buffer.id);
   };
+  const enter = (next: OmnibarMode) => {
+    setQuery(modePrefix(next));
+    setSelected(0);
+  };
   const run = (action: ActionEntry) => {
+    const next = actionMode(action.id);
+    if (next !== undefined) return enter(next);
     if (!props.onRunAction(action.id)) return;
     restoreInvoker = false;
     props.onDismiss();

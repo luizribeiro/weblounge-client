@@ -1019,9 +1019,12 @@ describe("opening a conversation", () => {
       );
 
       expect(
-        registry.help(context).find(({ id }) => id === "buffer.open")?.shortcut
-          ?.labels,
-      ).toEqual(labels);
+        registry.palette(context).find(({ id }) => id === "buffer.open"),
+      ).toMatchObject({
+        title: "Open a conversation",
+        group: "Navigation",
+        shortcut: { labels },
+      });
       for (const event of bound)
         expect(registry.handleKeydown(event, context)).toBe(true);
       for (const event of unbound)

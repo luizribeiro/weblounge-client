@@ -385,3 +385,45 @@ it("falls through to people and channels when nothing open matches", () => {
   ).toBeInTheDocument();
   expect(screen.queryByRole("option", { name: /^carol/u })).toBeNull();
 });
+
+it("switches to open mode in place when the palette runs Open a conversation", () => {
+  const harness = openHarness();
+  const run = vi.fn(() => true);
+  const dismiss = vi.fn();
+  render(() => (
+    <BufferSwitcher
+      actions={[
+        {
+          id: "buffer.open",
+          title: "Open a conversation",
+          group: "Navigation",
+          shortcut: {
+            labels: ["Ctrl+Alt+K"],
+            ariaKeyShortcuts: "Control+Alt+k",
+          },
+        },
+      ]}
+      buffers={buffers}
+      initialMode="commands"
+      networks={networks}
+      onDismiss={dismiss}
+      onOpen={() => {}}
+      onRunAction={run}
+      openNetworkId={1}
+      openSearch={harness.search}
+      recentActionIds={[]}
+      recentBufferIds={[]}
+    />
+  ));
+  const option = screen.getByRole("option", { name: /Open a conversation/u });
+  expect(option.querySelector("[data-chord]")).not.toBeNull();
+
+  fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+
+  expect(
+    screen.getByRole("combobox", { name: "Search channels and people" }),
+  ).toHaveValue("+");
+  expect(harness.asked()).toEqual([["", "panel"]]);
+  expect(run).not.toHaveBeenCalled();
+  expect(dismiss).not.toHaveBeenCalled();
+});
