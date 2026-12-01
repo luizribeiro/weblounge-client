@@ -3552,6 +3552,25 @@ impl NetworkModel {
             .collect()
     }
 
+    /// When each author last spoke in any buffer this model holds, by folded nick.
+    pub(crate) fn last_spoke_ms(&self, state: &papo::State) -> HashMap<String, i64> {
+        let casemapping = crate::name_key::casemapping(state);
+        let mut latest = HashMap::new();
+        for message in self
+            .buffers
+            .values()
+            .flat_map(|buffer| buffer.timeline.iter())
+            .filter_map(chat_projection)
+        {
+            let time = message_time(message);
+            latest
+                .entry(casemapping.fold(&message.author).into_owned())
+                .and_modify(|known: &mut i64| *known = (*known).max(time))
+                .or_insert(time);
+        }
+        latest
+    }
+
     pub(crate) fn channel_names(&self) -> Vec<String> {
         self.buffer_order
             .iter()
@@ -6090,6 +6109,7 @@ fn merge_span(current: Option<(i64, i64)>, next: (i64, i64)) -> (i64, i64) {
 mod tests {
     use crate::test_events::NextEvent;
     use std::{
+        collections::HashMap,
         sync::Arc,
         time::{Duration, SystemTime, UNIX_EPOCH},
     };
@@ -10930,6 +10950,33 @@ mod tests {
         assert_eq!(
             model.recent_speakers(buffer_id, "alice{", &state),
             ["Alice["]
+        );
+    }
+
+    #[test]
+    fn last_spoke_keeps_each_authors_latest_line_under_the_folded_nick() {
+        let (mut model, state) = model(10);
+        for (author, msgid, server_time_ms, received_at_ms) in [
+            ("Alice[", "one", Some(5_000), 1),
+            ("bob", "two", None, 7_000),
+            ("alice{", "three", Some(9_000), 2),
+            ("ALICE[", "four", Some(3_000), 3),
+        ] {
+            let mut line = incoming(
+                &state,
+                "hello",
+                Some(msgid),
+                server_time_ms,
+                received_at_ms,
+                TimelineOrigin::Live,
+            );
+            line.author = author.into();
+            model.receive_incoming(line, &state);
+        }
+
+        assert_eq!(
+            model.last_spoke_ms(&state),
+            HashMap::from([("alice{".to_owned(), 9_000), ("bob".to_owned(), 7_000)])
         );
     }
 

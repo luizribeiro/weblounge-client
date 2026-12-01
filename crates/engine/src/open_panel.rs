@@ -16,6 +16,16 @@ pub(crate) struct Person {
     pub(crate) bot: bool,
 }
 
+/// A member of a joined channel, as the empty query weighs them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Member {
+    pub(crate) person: Person,
+    /// Their DM is in the sidebar, where the switcher already reaches them.
+    pub(crate) direct_open: bool,
+    /// Their latest line the engine holds, in Unix milliseconds.
+    pub(crate) last_spoke_ms: Option<i64>,
+}
+
 /// A channel from the server's list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ListedChannel {
@@ -90,6 +100,11 @@ impl<'a> Query<'a> {
         self.wants_channel
     }
 
+    /// Nothing typed: the panel suggests who is around instead of matching.
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
     pub(crate) fn fold<'t>(&self, text: &'t str) -> Cow<'t, str> {
         self.casemapping.fold(text)
     }
@@ -134,6 +149,8 @@ fn without_prefix<'t>(text: &'t str, chantypes: &str) -> &'t str {
 pub(crate) struct Sources<'a> {
     /// Known people in source order: past DMs, members, watched peers; own nick excluded.
     pub(crate) people: &'a [Person],
+    /// Members of joined channels, own nick excluded; read only for an empty query.
+    pub(crate) members: &'a [Member],
     pub(crate) joined: &'a [JoinedChannel],
     pub(crate) listed: &'a [ListedChannel],
     /// The typed nick, once the server confirmed it.
@@ -150,6 +167,8 @@ pub(crate) fn rows(query: &Query<'_>, scope: OpenScope, sources: &Sources<'_>) -
     }
     let people = if query.wants_channel() {
         Vec::new()
+    } else if query.is_empty() {
+        online_member_rows(query, sources.members)
     } else {
         people_rows(query, sources.people)
     };
@@ -169,18 +188,38 @@ pub(crate) fn rows(query: &Query<'_>, scope: OpenScope, sources: &Sources<'_>) -
 }
 
 fn people_rows(query: &Query<'_>, people: &[Person]) -> Vec<OpenRow> {
-    let limit = if query.term().is_empty() {
-        EMPTY_QUERY_PEOPLE
-    } else {
-        ROW_LIMIT
-    };
     let mut seen = HashSet::new();
     people
         .iter()
         .filter(|person| seen.insert(query.fold(&person.nick).into_owned()))
         .filter(|person| query.matches_person(&person.nick))
-        .take(limit)
+        .take(ROW_LIMIT)
         .map(person_row)
+        .collect()
+}
+
+/// Online channel members without an open DM, who spoke last first, then by nick.
+fn online_member_rows(query: &Query<'_>, members: &[Member]) -> Vec<OpenRow> {
+    let mut online = members
+        .iter()
+        .filter(|member| {
+            !member.direct_open && member.person.presence == Some(PeerPresence::Online)
+        })
+        .collect::<Vec<_>>();
+    online.sort_by(|first, second| {
+        second
+            .last_spoke_ms
+            .cmp(&first.last_spoke_ms)
+            .then_with(|| {
+                query
+                    .fold(&first.person.nick)
+                    .cmp(&query.fold(&second.person.nick))
+            })
+    });
+    online
+        .into_iter()
+        .take(EMPTY_QUERY_PEOPLE)
+        .map(|member| person_row(&member.person))
         .collect()
 }
 
@@ -266,7 +305,7 @@ fn typed_rows(query: &Query<'_>, sources: &Sources<'_>, people: &[OpenRow]) -> V
 #[cfg(test)]
 mod tests {
     use super::{
-        JoinedChannel, ListedChannel, Person, Query, ROW_LIMIT, Sources, listed_topic, rows,
+        JoinedChannel, ListedChannel, Member, Person, Query, ROW_LIMIT, Sources, listed_topic, rows,
     };
     use crate::{BufferId, OpenRow, OpenScope, PeerPresence};
 
@@ -275,6 +314,14 @@ mod tests {
             nick: nick.into(),
             presence,
             bot: false,
+        }
+    }
+
+    const fn member(person: Person, direct_open: bool, last_spoke_ms: Option<i64>) -> Member {
+        Member {
+            person,
+            direct_open,
+            last_spoke_ms,
         }
     }
 
@@ -299,6 +346,7 @@ mod tests {
         people: Vec<Person>,
         joined: Vec<JoinedChannel>,
         listed: Vec<ListedChannel>,
+        members: Vec<Member>,
     }
 
     impl Network {
@@ -316,6 +364,29 @@ mod tests {
                     person("alice", Some(PeerPresence::Online)),
                     person("nico", Some(PeerPresence::Online)),
                     person("Pgray", Some(PeerPresence::Online)),
+                ],
+                members: vec![
+                    member(person("pgray", Some(PeerPresence::Online)), true, Some(900)),
+                    member(
+                        person("mika", Some(PeerPresence::Offline)),
+                        false,
+                        Some(800),
+                    ),
+                    member(person("dana", Some(PeerPresence::Away)), false, Some(700)),
+                    member(person("quinn", None), false, Some(600)),
+                    member(person("zoe", Some(PeerPresence::Online)), false, None),
+                    member(person("alice", Some(PeerPresence::Online)), false, None),
+                    member(
+                        Person {
+                            bot: true,
+                            ..person("bender", Some(PeerPresence::Online))
+                        },
+                        false,
+                        Some(300),
+                    ),
+                    member(person("Carl", Some(PeerPresence::Online)), false, None),
+                    member(person("nico", Some(PeerPresence::Online)), false, Some(500)),
+                    member(person("bob", Some(PeerPresence::Online)), false, None),
                 ],
                 joined: vec![
                     joined(2, "#lounge", 24, "the living room"),
@@ -335,6 +406,7 @@ mod tests {
         fn sources(&self) -> Sources<'_> {
             Sources {
                 people: &self.people,
+                members: &self.members,
                 joined: &self.joined,
                 listed: &self.listed,
                 confirmed: None,
@@ -364,17 +436,17 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_query_shows_five_people_then_unjoined_channels_biggest_first() {
+    fn an_empty_query_shows_five_online_members_without_a_dm_then_unjoined_channels() {
         let network = Network::weblounge();
 
         assert_eq!(
             labels(&search("", OpenScope::Panel, &network.sources())),
             [
-                "@pgray",
+                "@nico",
                 "@bender",
-                "@mika",
-                "@dana",
                 "@alice",
+                "@bob",
+                "@Carl",
                 "#music",
                 "#nix",
                 "#games",
@@ -390,6 +462,19 @@ mod tests {
         assert_eq!(
             labels(&search("ni", OpenScope::Panel, &network.sources())),
             ["@nico", "#nix", "#nightowls"]
+        );
+        assert_eq!(
+            labels(&search("a", OpenScope::Panel, &network.sources())),
+            [
+                "@pgray",
+                "@mika",
+                "@dana",
+                "@alice",
+                "#music",
+                "#nix",
+                "#games",
+                "#nightowls"
+            ]
         );
         assert_eq!(
             labels(&search("lounge", OpenScope::Panel, &network.sources())),
@@ -489,6 +574,7 @@ mod tests {
             .collect::<Vec<_>>();
         let sources = Sources {
             people: &[],
+            members: &[],
             joined: &[],
             listed: &listed,
             confirmed: None,

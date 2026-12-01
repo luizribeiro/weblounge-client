@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+};
 
 use tokio::sync::mpsc;
 
@@ -8,7 +11,7 @@ use super::{
 use crate::{
     EngineMessageKey, EngineToUi, NetworkId, OpenScope,
     open_lookups::{OpenLookups, channel_search_mask, searches_by_mask},
-    open_panel::{JoinedChannel, ListedChannel, Person, Query, Sources, rows},
+    open_panel::{JoinedChannel, ListedChannel, Member, Person, Query, Sources, rows},
     state::{NetworkModel, is_own_nick},
 };
 use lookups::{Landing, list_matching, start_list, start_paused_lookup, who};
@@ -40,6 +43,11 @@ pub(super) fn search(
         crate::name_key::casemapping(&snapshot),
     );
     let people = known_people(&running.model, &snapshot);
+    let members = if parsed.is_empty() {
+        channel_members(&running.model, &snapshot)
+    } else {
+        Vec::new()
+    };
     let nick = parsed.nick_to_check(&people, valid_nick_input(&snapshot, parsed.text()));
     let channels = ChannelSource::new(&snapshot, &parsed);
     let landing = Landing::new(running, state, outbound);
@@ -52,6 +60,7 @@ pub(super) fn search(
     let (listed, channels_pending) = channels.read(lookups);
     let sources = Sources {
         people: &people,
+        members: &members,
         joined: &joined,
         listed,
         confirmed: lookups.nicks.answer(parsed.term()).cloned().flatten(),
@@ -131,6 +140,29 @@ fn known_people(model: &NetworkModel, state: &papo::State) -> Vec<Person> {
         .chain(watched)
         .filter(|nick| !is_own_nick(state, nick.as_str()))
         .map(|nick| person(model, state, &nick))
+        .collect()
+}
+
+/// Members of joined channels with what an empty query ranks them by; never this account.
+fn channel_members(model: &NetworkModel, state: &papo::State) -> Vec<Member> {
+    let casemapping = crate::name_key::casemapping(state);
+    let open_directs = model
+        .shown_direct_peers()
+        .iter()
+        .map(|nick| casemapping.fold(nick.as_str()).into_owned())
+        .collect::<HashSet<_>>();
+    let last_spoke = model.last_spoke_ms(state);
+    member_nicks(state)
+        .into_iter()
+        .filter(|nick| !is_own_nick(state, nick.as_str()))
+        .map(|nick| {
+            let folded = casemapping.fold(nick.as_str());
+            Member {
+                direct_open: open_directs.contains(&*folded),
+                last_spoke_ms: last_spoke.get(&*folded).copied(),
+                person: person(model, state, &nick),
+            }
+        })
         .collect()
 }
 

@@ -9,7 +9,7 @@ import {
   nativeFeelAudit,
 } from "./native-feel-audit";
 import { expectSettled } from "./settled";
-import { emulateMacApp, emulatePlatform } from "./sidebar-rows";
+import { directRow, emulateMacApp, emulatePlatform } from "./sidebar-rows";
 
 const screenshotDirectory = path.join(
   process.cwd(),
@@ -150,6 +150,42 @@ test.describe("open a conversation against local Ergo", () => {
     await expect(action.locator("[data-key]")).toHaveText(["Ctrl", "Alt", "K"]);
     await action.press("Enter");
     await expect(search).toHaveValue("+");
+  });
+
+  test("suggests online channel members but not someone whose DM is open", async ({
+    page,
+    irc,
+  }) => {
+    const around = await irc.peer("around");
+    const talking = await irc.peer("talking");
+    await installNativeFeelInstrumentation(page);
+    await page.goto(irc.url());
+    await expectSettled(page, { conversation: irc.channel });
+    for (const peer of [around, talking])
+      await peer.privmsgConfirmed(irc.channel, `${peer.nickname} is here`);
+    await expect(page.getByText(`${talking.nickname} is here`)).toBeVisible();
+    await talking.privmsgConfirmed(irc.account, "already chatting");
+    await expect(directRow(page, talking)).toBeVisible();
+    await expectSettled(page, { conversation: irc.channel });
+
+    const query = await openPanel(page, "Control+Alt+K");
+    await expect(
+      panelResults(page).getByRole("option", {
+        name: `${around.nickname}, online`,
+      }),
+    ).toBeVisible();
+    await expect(
+      panelResults(page).locator('[data-open-row="person"]'),
+    ).toHaveCount(1);
+
+    await query.pressSequentially(talking.nickname);
+    await expect(
+      panelResults(page).getByRole("option", {
+        name: `${talking.nickname}, online`,
+      }),
+    ).toBeVisible();
+    await expect(panelResults(page)).toHaveAttribute("aria-busy", "false");
+    await nativeFeelAudit(page);
   });
 
   for (const { shell, setUp, chord } of [

@@ -102,32 +102,135 @@ fn person(nick: &str, presence: Option<PeerPresence>) -> OpenRow {
     }
 }
 
+fn open_direct(runtime: &Runtime, nick: &str) {
+    let mut state = lock(&runtime.state);
+    let running = state.network.as_mut().expect("network remains active");
+    let snapshot = running.client.snapshot();
+    let nick = snapshot
+        .name_rules()
+        .expect("registration taught the name rules")
+        .nick(nick);
+    running
+        .model
+        .open_direct(nick, DirectAvailability::Pending, &snapshot);
+}
+
 #[tokio::test]
-async fn past_dms_come_before_members_and_the_own_nick_is_never_offered() {
+async fn a_query_matches_past_dms_before_members_and_never_the_own_nick() {
     let (runtime, _receiver, _wire, _room) =
-        joined_room_runtime_with(&["nico!n@host", "mel!m@host"]).await;
-    {
-        let mut state = lock(&runtime.state);
-        let running = state.network.as_mut().expect("network remains active");
-        let snapshot = running.client.snapshot();
-        let zed = snapshot
-            .name_rules()
-            .expect("registration taught the name rules")
-            .nick("zed");
-        running
-            .model
-            .open_direct(zed, DirectAvailability::Pending, &snapshot);
-    }
+        joined_room_runtime_with(&["neo!n@host", "mel!m@host"]).await;
+    open_direct(&runtime, "zed");
 
     assert_eq!(
-        rows(&runtime, ""),
+        rows(&runtime, "E"),
         [
             person("zed", None),
             person("mel", None),
-            person("nico", None)
+            person("neo", None)
         ]
     );
-    assert_eq!(rows(&runtime, "NI"), [person("nico", None)]);
+    assert_eq!(rows(&runtime, "NE"), [person("neo", None)]);
+}
+
+/// `#lounge` with its members' presence and lines delivered through the engine.
+struct Lounge {
+    client: papo::Client,
+    events: papo::Events,
+    wire: Wire,
+    runtime: Runtime,
+    _receiver: UnboundedReceiver<EngineToUi>,
+}
+
+impl Lounge {
+    async fn joined(names: &str) -> Self {
+        let (client, mut events, mut wire) = super::wire(
+            papo::Client::builder("irc://offline.test", "weblounge").autojoin(["#lounge"]),
+        );
+        wire.register(&["message-tags", "server-time", "away-notify"])
+            .await;
+        _ = super::next_matching(&mut events, |event| {
+            matches!(event, papo::Event::Connected(_))
+        })
+        .await;
+        let (state, outbound, receiver) = super::harness(client.clone());
+        let mut lounge = Self {
+            client,
+            events,
+            wire,
+            runtime: Runtime { state, outbound },
+            _receiver: receiver,
+        };
+        lounge
+            .deliver(":weblounge!u@host JOIN #lounge", |event| {
+                matches!(event, papo::Event::Joined(_))
+            })
+            .await;
+        lounge
+            .wire
+            .server(format!(
+                ":offline.test 353 weblounge = #lounge :weblounge {names}"
+            ))
+            .await;
+        lounge
+            .deliver(
+                ":offline.test 366 weblounge #lounge :End of NAMES",
+                |event| matches!(event, papo::Event::ChannelSynced(_)),
+            )
+            .await;
+        lounge
+    }
+
+    async fn deliver(&mut self, line: &str, wanted: impl Fn(&papo::Event) -> bool) {
+        self.wire.server(line).await;
+        let event = super::next_matching(&mut self.events, wanted).await;
+        super::process_event(
+            &self.runtime.state,
+            &self.runtime.outbound,
+            &self.client,
+            1,
+            event,
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_empty_query_offers_online_members_without_a_dm_who_spoke_last_first() {
+    let mut lounge = Lounge::joined("zed bob carol alice erin dana").await;
+    for line in [
+        ":zed!u@host AWAY",
+        ":bob!u@host AWAY",
+        ":carol!u@host AWAY",
+        ":alice!u@host AWAY",
+        ":erin!u@host AWAY",
+        ":dana!u@host AWAY :lunch",
+    ] {
+        lounge
+            .deliver(line, |event| matches!(event, papo::Event::AwayChanged(_)))
+            .await;
+    }
+    for line in [
+        "@time=2026-12-01T10:00:00.000Z :erin!u@host PRIVMSG #lounge :morning",
+        "@time=2026-12-01T10:05:00.000Z :carol!u@host PRIVMSG #lounge :coffee?",
+        "@time=2026-12-01T10:06:00.000Z :dana!u@host PRIVMSG #lounge :later",
+        "@time=2026-12-01T10:07:00.000Z :zed!u@host PRIVMSG #lounge :brb",
+    ] {
+        lounge
+            .deliver(line, |event| matches!(event, papo::Event::Message(_)))
+            .await;
+    }
+    open_direct(&lounge.runtime, "zed");
+
+    let online = |nick: &str| person(nick, Some(PeerPresence::Online));
+    assert_eq!(
+        rows(&lounge.runtime, ""),
+        [
+            online("carol"),
+            online("erin"),
+            online("alice"),
+            online("bob")
+        ]
+    );
+    assert_eq!(rows(&lounge.runtime, "z"), [online("zed")]);
 }
 
 #[tokio::test]

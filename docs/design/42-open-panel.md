@@ -20,6 +20,7 @@ line the user sends.
 | O2 | Enter on a channel joins it at once; `⌘↵` (`Ctrl+Enter`) opens the selection in the right pane (`pane.open-buffer-right`). |
 | O3 | ⌘K without `+`, when nothing open matches, falls through to the same person and `#`-channel rows. |
 | O4 | The phone gets the same list later (a compose button opening it as a sheet). Not in this round. |
+| O5 | The empty query's people are your channels' online members without an open DM, not past DMs (v0.4.0 feedback; this overrides the mockup). |
 
 Chords: `buffer.open` keeps design 14's row (`⇧⌘K`, `Ctrl+Shift+K`, and `Ctrl+Alt+K` on the
 Linux/Windows web where Firefox owns `Ctrl+Shift+K`). The Mac app (`macos-app` host shell) also
@@ -32,7 +33,11 @@ headers, no footer, no explanatory text. In order:
 
 1. **People** (not when the query starts with a channel prefix): past DMs (sidebar order, then
    closed ones), then members of your channels, then people you watch (`MONITOR`). Leading: the
-   presence dot, or the bot icon; empty slot. With an empty query, only the first five.
+   presence dot, or the bot icon; empty slot. With an empty query, it suggests who is around
+   instead: members of your channels the engine knows are online (not away, offline or unknown),
+   bots included, except you and anyone whose DM is in the sidebar (⌘K reaches them). Whoever
+   spoke most recently in a conversation the engine holds comes first, the rest by nick; only
+   the first five. Once there is a query, open DMs match like anyone else and just open.
 2. **Channels**. Not joined, from the server's list: `#`, name, the topic as suffix, the user
    count in the slot; biggest first when the query is empty. Joined: only when they match the
    query, with an empty slot; they just open.
@@ -155,14 +160,16 @@ request, the active one.
 ## Testing
 
 - Unit (`open_panel.rs`): ranking and filtering with realistic channel and people sets, the empty
-  query, a `#` query, joined channels, the new-channel row, the typed-nick row, the 50-row cap,
-  topic prefixes; the lookup state machine (debounce generations, one in flight, latest wins,
-  cached negatives); the big-network rule from ISUPPORT.
-- Engine (papo-testing, `runtime/tests/open_panel.rs`): two panel opens within the cache window
-  send one `LIST`; a 10-character unknown nick typed at 150 ms a key sends one `WHO`; a stale `WHO`
-  reply doesn't add a row to another query; a known member sends nothing; a big network sends
-  `LIST *term*` only after a pause and 3 characters; `JoinChannel` joins, or only focuses a joined
-  channel.
+  query (online members only, open DMs left out, latest speaker first), a `#` query, joined
+  channels, the new-channel row, the typed-nick row, the 50-row cap, topic prefixes; the lookup
+  state machine (debounce generations, one in flight, latest wins, cached negatives); the
+  big-network rule from ISUPPORT.
+- Engine (papo-testing, `runtime/tests/open_panel.rs`): the empty query offers present members
+  who spoke last first, never the away one or the one with an open DM; two panel opens within the
+  cache window send one `LIST`; a 10-character unknown nick typed at 150 ms a key sends one
+  `WHO`; a stale `WHO` reply doesn't add a row to another query; a known member sends nothing; a
+  big network sends `LIST *term*` only after a pause and 3 characters; `JoinChannel` joins, or
+  only focuses a joined channel.
 - Real server (`crates/engine/tests/ergo.rs`, production-profile Ergo): the panel lists `#lounge`
   with its user count, confirms the always-on bot (sharing no channel) as away, and finds no row for
   a nick nobody has.
