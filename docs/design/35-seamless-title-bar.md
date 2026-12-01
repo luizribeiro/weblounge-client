@@ -135,3 +135,43 @@ built.
 - **Manual (design 27 checklist, built app):** light alignment with the header midline, dragging
   from header text and double-click zoom, entering and leaving full screen (including launch into
   full screen), light/dark switching, and a live resize to the 400px minimum.
+
+## Addendum: concierge pages in the app
+
+Status: proposed (2026-12-01) for Luiz's review. Luiz chose option 1: the concierge pages at
+`https://members.weblounge.org`, which the window navigates to for sign-in (design 27), behave
+natively in the app. Signing in through `ASWebAuthenticationSession` instead is backlog F63.
+The concierge pages live in `~/weblounge`; this is the contract the shell gives them.
+
+**Signal, readable by the server.** On macOS the window sends the user agent
+`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)
+weblounge-macos-app/<version>` on every request. That is WebKit's frozen default plus one
+product token, so the server can pick the app layout before first paint, with no inline script
+and no change to the concierge CSP. The server matches the token `weblounge-macos-app/`; the
+version that follows is informational (`0.4.0`, `0.4.0+3` or `dev`). Like the identity global,
+the token is presentation only: any client can send it, so it never gates a security decision.
+Without it the pages render as today. The identity global (`__WEBLOUNGE_SHELL__`, with
+`windowControls`) is injected on the concierge origin too, but the pages need no script.
+
+**Geometry.** The traffic lights sit in a band 48 px tall at the window's top, inside its first
+84 px from the left edge. The app layout gives the page a full-width top strip at least 48 px tall
+that is a drag region, and keeps interactive controls out of the 84 × 48 px corner. In full screen
+macOS hides the lights; the strip stays and does nothing, which is acceptable.
+
+**Drag regions.** Mark them with `data-tauri-drag-region="deep"`, as the client does: Tauri injects
+its drag script into every page, the concierge origin included, and `deep` also drags from text
+children while links, buttons, inputs and other focusable elements stay clickable. A double-click
+zooms. `-webkit-app-region` does nothing in WKWebView. The `concierge-page` capability grants that
+origin only `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize`;
+every other command, the badge and notification shims included, is refused there.
+
+**Selection.** Selectable text is the page's own CSS (`user-select: none` on interface text,
+`text` on inputs and on text the user copies); the shell adds nothing.
+
+**Ship order.** Either side can ship first. A concierge page with the app layout never sees the
+token from an older wrapper, and a new wrapper over an unchanged concierge page looks as today.
+
+**Testing.** Native: `security.rs` pins the capability and its origin, and `shell.rs` the user
+agent. The concierge's e2e sets the user agent at phone and desktop widths, with and without the
+token. Manual, in the built app: the sign-in page drags from its top strip, zooms on double-click,
+and its interface text does not select.
