@@ -267,6 +267,12 @@ test("reacts from the sheet in a DM after a reconnect while its peer stays quiet
   const text = `see https://github.com/luizribeiro/weblounge-client/pull/1234 ${"and more words".repeat(14)}`;
   await openChat(page, irc);
   const id = messageId(await peer.privmsgConfirmed(irc.account, text));
+  // A DM link opens only a DM the engine already knows when the page loads (B57).
+  await expect(
+    page.locator(
+      `[data-mobile-chats] [data-buffer-id][aria-label^="${peer.nickname}"]`,
+    ),
+  ).toHaveCount(1);
   await page.goto(irc.url({ path: `/Local%20Ergo/@${peer.nickname}` }));
   const online = page.locator('[data-network-state="online"]');
   await expect(online).toHaveCount(1);
