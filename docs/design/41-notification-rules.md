@@ -217,18 +217,21 @@ trusts server storage only with this token, which therefore also promises privac
   stored value comes back with visibility `*`. It evaluates `decide` for every live line and every
   read stub.
   - `EngineRequest::ChangeNotify { network, change }` with
-    `NotifyChange = NetworkLevel(Level) | ConversationLevel { buffer, level: Option<Level> } |
-    Mute { buffer, muted } | Reset { conversation }`. A DM `ConversationLevel` is a typed refusal.
-    `Reset` names the exception's conversation (channel name or DM nick, casefolded) rather than a
-    buffer, because a closed DM keeps its exception (N8) and has no buffer to name.
+    `NotifyChange = NetworkLevel(Level) | ConversationLevel { conversation, level: Option<Level> } |
+    Mute { conversation, muted } | Reset { conversation }`. A DM `ConversationLevel` is a typed
+    refusal. Each names the conversation (channel name or DM nick, casefolded) rather than a
+    buffer, because a closed DM keeps its exception (N8) and has no buffer to name; `/mute`,
+    `/unmute` and `/notify` resolve their buffer to that name.
   - `EngineEvent::NotifyRulesChanged { network, view }` with the level, default, source, save
     state (`Saved | Saving | Failed { message_key } | Full | NewerFormat`) and exceptions (channels
     then DMs, each with its level and mute). `Failed` carries an engine message key (offline, refused,
     storage unavailable) and means the change was undone. A change of one's own past the budget is
     refused on the request; `Full` is the state after a coalesced write no longer fits because
     another device grew the key meanwhile. Each `BufferProjection` gains
-    `notify: { effective: Level, set: Option<Level>, network: Level, muted: bool }`; `network`
-    is the network's level, so a menu's Default can name it without the UI resolving rules.
+    `notify: { conversation, effective: Level, set: Option<Level>, network: Level, muted: bool }`;
+    `network` is the network's level, so a menu's Default can name it without the UI resolving
+    rules, and `conversation` is the name the rules use, so the UI links a buffer and its
+    exception without casefolding names itself.
   - Read model (`crates/engine/src/read_model.rs:365-475`): `muted: bool` becomes the conversation's
     rule. `mentions(c)` = unread mention stubs whose outcome isn't `Silent`; the app badge (N5) =
     unread stubs whose outcome isn't `Silent`, summed; `BadgeKind` gains `Quiet` for a muted row,
