@@ -750,25 +750,26 @@
             doInstallCargoArtifacts = false;
             nativeBuildInputs = [ localErgo ];
             buildPhaseCargoCommand = ''
-              weblounge-ergo >ergo.log 2>&1 &
-              ergo_pid=$!
-              trap 'kill "$ergo_pid" 2>/dev/null || true; wait "$ergo_pid" 2>/dev/null || true' EXIT
-              ready=false
-              for _ in $(seq 1 200); do
-                if grep --quiet 'local Ergo is ready' ergo.log; then
-                  ready=true
-                  break
-                fi
-                if ! kill -0 "$ergo_pid" 2>/dev/null; then
-                  cat ergo.log >&2
-                  exit 1
-                fi
-                sleep 0.05
-              done
-              if [[ "$ready" != true ]]; then
-                cat ergo.log >&2
+              ergo_pids=()
+              trap 'kill "''${ergo_pids[@]}" 2>/dev/null || true; wait "''${ergo_pids[@]}" 2>/dev/null || true' EXIT
+              start_ergo() {
+                local launcher="$1" ready_line="$2"
+                "$launcher" >"$launcher.log" 2>&1 &
+                local pid=$!
+                ergo_pids+=("$pid")
+                for _ in $(seq 1 200); do
+                  if grep --quiet "$ready_line" "$launcher.log"; then
+                    return
+                  fi
+                  if ! kill -0 "$pid" 2>/dev/null; then
+                    break
+                  fi
+                  sleep 0.05
+                done
+                cat "$launcher.log" >&2
                 exit 1
-              fi
+              }
+              start_ergo weblounge-ergo 'local Ergo is ready'
               WEBLOUNGE_ERGO_URL=ws://127.0.0.1:8067 \
                 cargo test --locked --package weblounge-engine \
                   --test ergo -- --nocapture
