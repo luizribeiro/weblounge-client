@@ -352,8 +352,10 @@ it("says nothing matches only once no lookup can add a row", () => {
   harness.answer([], true);
   expect(screen.getByRole("option", { name: /^dana/u })).toBeInTheDocument();
   expect(screen.getByRole("listbox")).not.toHaveTextContent("Nothing");
+  expect(screen.getByRole("listbox")).toHaveAttribute("aria-busy", "true");
 
   harness.answer([]);
+  expect(screen.getByRole("listbox")).toHaveAttribute("aria-busy", "false");
   expect(screen.queryByRole("option")).toBeNull();
   expect(screen.getByRole("listbox")).toHaveTextContent("Nothing matches");
   expect(screen.getByRole("status")).toHaveTextContent("Nothing matches");

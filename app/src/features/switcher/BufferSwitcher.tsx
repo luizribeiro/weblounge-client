@@ -141,10 +141,8 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
       index,
     })),
   ]);
-  const emptyShown = () =>
-    items().length === 0 &&
-    (!asking() ||
-      (openResults() !== undefined && openResults()?.pending === false));
+  const looking = () => asking() && openResults()?.pending !== false;
+  const emptyShown = () => items().length === 0 && !looking();
   const status = () => {
     const count = items().length;
     if (emptyShown()) return text("empty");
@@ -245,6 +243,7 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
       status={status()}
     >
       <div
+        aria-busy={looking()}
         aria-label={text("results")}
         class={styles.results}
         id={listboxId}
