@@ -2,11 +2,13 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc;
 
-use super::{RuntimeState, lock, rejected_command, valid_channel_input, valid_nick_input};
+use super::{
+    RunningNetwork, RuntimeState, lock, rejected_command, valid_channel_input, valid_nick_input,
+};
 use crate::{
     EngineMessageKey, EngineToUi, NetworkId, OpenScope,
-    open_lookups::{channel_search_mask, searches_by_mask},
-    open_panel::{JoinedChannel, Person, Query, Sources, rows},
+    open_lookups::{OpenLookups, channel_search_mask, searches_by_mask},
+    open_panel::{JoinedChannel, ListedChannel, Person, Query, Sources, rows},
     state::{NetworkModel, is_own_nick},
 };
 use lookups::{Landing, list_matching, start_list, start_paused_lookup, who};
@@ -39,34 +41,15 @@ pub(super) fn search(
     );
     let people = known_people(&running.model, &snapshot);
     let nick = parsed.nick_to_check(&people, valid_nick_input(&snapshot, parsed.text()));
-    let by_mask = searches_by_mask(snapshot.isupport().elist());
-    let panel = scope == OpenScope::Panel;
-    let mask = channel_search_mask(parsed.term()).filter(|_| panel && by_mask);
+    let channels = ChannelSource::new(&snapshot, &parsed);
     let landing = Landing::new(running, state, outbound);
-    if panel && !by_mask {
-        start_list(running, &landing);
-    }
     start_paused_lookup(running, &landing, nick.clone(), |all| &mut all.nicks, who);
-    start_paused_lookup(
-        running,
-        &landing,
-        mask.clone(),
-        |all| &mut all.channel_searches,
-        list_matching,
-    );
+    if scope == OpenScope::Panel {
+        channels.start(running, &landing);
+    }
     let joined = joined_channels(&running.model);
     let lookups = &running.open_lookups;
-    let (listed, channels_pending) = if by_mask {
-        let searched = mask.as_deref();
-        (
-            searched
-                .and_then(|mask| lookups.channel_searches.answer(mask))
-                .map_or(&[][..], Vec::as_slice),
-            searched.is_some_and(|mask| lookups.channel_searches.pending(mask)),
-        )
-    } else {
-        (lookups.list.channels(), lookups.list.loading())
-    };
+    let (listed, channels_pending) = channels.read(lookups);
     let sources = Sources {
         people: &people,
         joined: &joined,
@@ -90,6 +73,51 @@ pub(super) fn search(
         },
         EngineToUi::CommandResult { id: command_id },
     ]
+}
+
+/// Where a search's listed channels come from.
+enum ChannelSource {
+    /// The network's whole list.
+    List,
+    /// A network searched by mask: the typed term's search, if the term can be searched.
+    Search(Option<String>),
+}
+
+impl ChannelSource {
+    fn new(state: &papo::State, query: &Query<'_>) -> Self {
+        if searches_by_mask(state.isupport().elist()) {
+            Self::Search(channel_search_mask(query.term()))
+        } else {
+            Self::List
+        }
+    }
+
+    fn start(&self, running: &mut RunningNetwork, landing: &Landing) {
+        match self {
+            Self::List => start_list(running, landing),
+            Self::Search(mask) => start_paused_lookup(
+                running,
+                landing,
+                mask.clone(),
+                |all| &mut all.channel_searches,
+                list_matching,
+            ),
+        }
+    }
+
+    /// The channels to rank, and whether a lookup could still add to them.
+    fn read<'a>(&self, lookups: &'a OpenLookups) -> (&'a [ListedChannel], bool) {
+        match self {
+            Self::List => (lookups.list.channels(), lookups.list.loading()),
+            Self::Search(mask) => (
+                mask.as_deref()
+                    .and_then(|mask| lookups.channel_searches.answer(mask))
+                    .map_or(&[][..], Vec::as_slice),
+                mask.as_deref()
+                    .is_some_and(|mask| lookups.channel_searches.pending(mask)),
+            ),
+        }
+    }
 }
 
 /// Past DM peers, then members of joined channels, then watched peers; never this account.

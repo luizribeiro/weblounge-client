@@ -381,6 +381,18 @@ async fn a_network_that_filters_by_mask_is_searched_after_a_pause_and_never_list
     expect_marker_next(&runtime, &mut wire).await;
 }
 
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_switcher_search_keeps_the_panels_channel_search_waiting() {
+    let (runtime, _receiver, mut wire, _room) = joined_room_runtime_with(&[]).await;
+    advertise_mask_search(&runtime, &mut wire).await;
+
+    _ = search(&runtime, "#rust", OpenScope::Panel);
+    _ = search(&runtime, "#rust", OpenScope::Switcher);
+    tokio::time::advance(TYPING_PAUSE).await;
+
+    assert_eq!(wire.next_sent().await, "LIST *rust*");
+}
+
 fn join_channel(runtime: &Runtime, channel: &str) -> Vec<EngineToUi> {
     runtime.request(EngineRequestEnvelope {
         id: "join".into(),
