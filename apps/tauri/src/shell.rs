@@ -36,6 +36,21 @@ const SHELL: Shell = Shell {
     window_controls: crate::window::title_bar::WINDOW_CONTROLS,
 };
 
+// WebKit froze the macOS web view's default user agent at this string, so the shell can repeat it.
+#[cfg(target_os = "macos")]
+const WEBKIT_USER_AGENT: &str =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+
+#[cfg(target_os = "macos")]
+pub fn user_agent() -> String {
+    user_agent_for(SHELL.version)
+}
+
+#[cfg(target_os = "macos")]
+fn user_agent_for(version: &str) -> String {
+    format!("{WEBKIT_USER_AGENT} weblounge-{KIND}/{version}")
+}
+
 fn identity() -> Result<String, serde_json::Error> {
     serde_json::to_string(&SHELL)
 }
@@ -90,6 +105,18 @@ mod tests {
             parsed_identity()["windowControls"],
             serde_json::json!({ "inlineStart": 84, "blockSize": 48 })
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn appends_the_app_token_to_webkits_user_agent() {
+        assert_eq!(
+            user_agent_for("0.4.0+3"),
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 \
+             (KHTML, like Gecko) weblounge-macos-app/0.4.0+3"
+        );
+        assert!(user_agent_for("dev").ends_with(" weblounge-macos-app/dev"));
+        assert_eq!(user_agent(), user_agent_for(shell_version(GIVEN_VERSION)));
     }
 
     fn parsed_identity() -> Value {

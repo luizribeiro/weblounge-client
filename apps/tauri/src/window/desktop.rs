@@ -29,6 +29,8 @@ pub fn configure<'a>(
         .disable_drag_drop_handler();
     #[cfg(target_os = "macos")]
     let builder = super::title_bar::overlay(builder);
+    #[cfg(target_os = "macos")]
+    let builder = builder.user_agent(&crate::shell::user_agent());
     builder
 }
 
