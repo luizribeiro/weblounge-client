@@ -4,7 +4,8 @@ use std::{env, time::Duration};
 
 use weblounge_engine::{
     BufferKind, Engine, EngineRequest, EngineRequestEnvelope, EngineToUi, NetworkId, NotifyChange,
-    NotifyLevel, NotifyRules, NotifySaveState, NotifySource, SaslCredentials, UiToEngine,
+    NotifyLevel, NotifyRules, NotifySaveState, NotifySource, OpenRow, OpenScope, PeerPresence,
+    SaslCredentials, UiToEngine,
 };
 
 #[tokio::test]
@@ -455,4 +456,133 @@ async fn next_server_rules(
     })
     .await
     .expect("the server's rules arrive")
+}
+
+#[tokio::test]
+async fn production_profile_open_panel_lists_channels_and_confirms_always_on_nicks() {
+    let Ok(endpoint) = env::var("WEBLOUNGE_ERGO_PRODUCTION_URL") else {
+        return;
+    };
+    let (bot, mut bot_events) = connect_account(
+        &endpoint,
+        "weblounge-bot",
+        "weblounge-bot",
+        "weblounge-bot-test",
+        "#open-panel",
+    )
+    .await;
+    wait_for_own_join(&mut bot_events, "weblounge-bot", "#open-panel").await;
+    if bot
+        .snapshot()
+        .channel("#lounge")
+        .is_ok_and(|joined| joined.is_some())
+    {
+        bot.part("#lounge")
+            .await
+            .expect("the bot leaves the shared channel");
+    }
+    bot.quit()
+        .reason("always-on without a session")
+        .await
+        .expect("bot quits cleanly");
+
+    let (engine, mut events, _) = connect_engine(
+        &endpoint,
+        "open-panel",
+        "Production-profile Ergo",
+        "#lounge",
+    );
+    let network_id = online_network(&mut events).await;
+
+    let listed = settled_search(&engine, &mut events, network_id, "#open-pan").await;
+    assert!(
+        listed.iter().any(|row| matches!(
+            row,
+            OpenRow::Channel { name, users, .. } if name == "#open-panel" && *users >= 1
+        )),
+        "the list holds the bot's channel: {listed:?}"
+    );
+
+    let (unconfirmed, pending) = search_open(&engine, network_id, "weblounge-bot");
+    assert!(unconfirmed.is_empty() && pending);
+    assert_eq!(
+        settled_search(&engine, &mut events, network_id, "weblounge-bot").await,
+        [OpenRow::Person {
+            nick: "weblounge-bot".into(),
+            presence: Some(PeerPresence::Away),
+            bot: false,
+        }]
+    );
+    assert!(
+        settled_search(&engine, &mut events, network_id, "nobody-has-this")
+            .await
+            .is_empty()
+    );
+}
+
+/// Searches again after each lookup lands until nothing for `query` is pending.
+async fn settled_search(
+    engine: &Engine,
+    events: &mut EngineEvents,
+    network_id: NetworkId,
+    query: &str,
+) -> Vec<OpenRow> {
+    loop {
+        let (rows, pending) = search_open(engine, network_id, query);
+        if !pending {
+            return rows;
+        }
+        next_open_sources(events).await;
+    }
+}
+
+/// The rows and pending flag the open panel answers for `query`.
+fn search_open(engine: &Engine, network_id: NetworkId, query: &str) -> (Vec<OpenRow>, bool) {
+    let answer = engine.handle(UiToEngine::Request(EngineRequestEnvelope {
+        id: format!("open {query}"),
+        request: EngineRequest::SearchOpen {
+            network_id,
+            query: query.into(),
+            scope: OpenScope::Panel,
+        },
+    }));
+    match answer.as_slice() {
+        [
+            EngineToUi::OpenResults { rows, pending, .. },
+            EngineToUi::CommandResult { .. },
+        ] => (rows.clone(), *pending),
+        other => panic!("the panel search was not answered: {other:?}"),
+    }
+}
+
+async fn online_network(events: &mut EngineEvents) -> NetworkId {
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            match events.recv().await {
+                Some(EngineToUi::NetworkStateChanged { network })
+                    if network.state == weblounge_engine::NetworkConnectionState::Online =>
+                {
+                    break network.id;
+                }
+                Some(_) => {}
+                None => panic!("engine event stream closed before going online"),
+            }
+        }
+    })
+    .await
+    .expect("the engine goes online")
+}
+
+async fn next_open_sources(events: &mut EngineEvents) {
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            match events.recv().await {
+                Some(EngineToUi::OpenSourcesChanged { .. }) => break,
+                Some(_) => {}
+                None => panic!("engine event stream closed before the lookup landed"),
+            }
+        }
+    })
+    .await
+    .expect("the open panel's lookup lands");
 }

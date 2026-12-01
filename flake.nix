@@ -779,7 +779,9 @@
                   --test ergo -- --nocapture
               WEBLOUNGE_ERGO_PRODUCTION_URL=ws://127.0.0.1:8070 \
                 cargo test --locked --package weblounge-engine \
-                  --test ergo -- --nocapture --exact production_profile_keeps_notify_rules_on_the_server
+                  --test ergo -- --nocapture --exact --test-threads=1 \
+                    production_profile_keeps_notify_rules_on_the_server \
+                    production_profile_open_panel_lists_channels_and_confirms_always_on_nicks
               # The test passes without connecting when its URL is missing.
               grep --quiet 'Client connected \[weblounge\]' weblounge-ergo-weblounge.log
             '';
