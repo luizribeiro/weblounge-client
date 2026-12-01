@@ -5,6 +5,7 @@ import type { LocalSendId } from "./LocalSendId";
 import type { MessageId } from "./MessageId";
 import type { NetworkId } from "./NetworkId";
 import type { NotifyChange } from "./NotifyChange";
+import type { OpenScope } from "./OpenScope";
 import type { PushDeviceCredentials } from "./PushDeviceCredentials";
 import type { PushRoute } from "./PushRoute";
 import type { SaslCredentials } from "./SaslCredentials";
@@ -262,7 +263,19 @@ buffer_id: BufferId,
 /**
  * History edge requested by the UI interaction.
  */
-direction: HistoryDirection, } | { "type": "request_members", buffer_id: BufferId, view_id: string, offset: number, filter?: string, } | { "type": "open_direct",
+direction: HistoryDirection, } | { "type": "request_members", buffer_id: BufferId, view_id: string, offset: number, filter?: string, } | { "type": "search_open",
+/**
+ * Network to search.
+ */
+network_id: NetworkId,
+/**
+ * The typed text, without the omnibar's `+`; echoed in the answer.
+ */
+query: string,
+/**
+ * Which omnibar asks.
+ */
+scope: OpenScope, } | { "type": "open_direct",
 /**
  * Network containing the member.
  */

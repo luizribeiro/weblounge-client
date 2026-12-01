@@ -14,6 +14,7 @@ mod mode_string;
 mod name_key;
 mod notification_settings;
 mod notify;
+mod open_panel;
 mod peer_pin;
 mod protocol;
 mod public_suffix;
@@ -59,10 +60,10 @@ pub use protocol::{
     MemberGroup, MemberProjection, MembershipKind, MembershipProjection, MessageAuthorship,
     MessageDelivery, MessageId, MessageKind, MessageProjection, NetworkConnectionState, NetworkId,
     NetworkProjection, NoticeAction, NoticeKind, NoticeSource, NoticeTone, OfflineReason, OpenRow,
-    OwnChangeDelivery, PeerPresence, PushDeploymentConfig, PushDeviceCredentials, PushFailure,
-    PushRoute, PushState, PushUnsupportedReason, ReactionActorProjection, ReactionProjection,
-    RedactedSecret, Redaction, ReleaseChannel, ReplyParent, SaslCredentials, ShellKind,
-    TypingProjection, UiToEngine, UnverifiedSender, UploadApproval, UploadAuthorization,
+    OpenScope, OwnChangeDelivery, PeerPresence, PushDeploymentConfig, PushDeviceCredentials,
+    PushFailure, PushRoute, PushState, PushUnsupportedReason, ReactionActorProjection,
+    ReactionProjection, RedactedSecret, Redaction, ReleaseChannel, ReplyParent, SaslCredentials,
+    ShellKind, TypingProjection, UiToEngine, UnverifiedSender, UploadApproval, UploadAuthorization,
     UploadResolution,
 };
 

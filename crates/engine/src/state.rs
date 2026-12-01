@@ -10,7 +10,7 @@ use crate::{
     EngineMessageKey, EngineToUi, LocalSendId, MembershipKind, MessageAuthorship, MessageDelivery,
     MessageId, MessageKind, MessageProjection, NetworkConnectionState, NetworkId,
     NetworkProjection, NoticeAction, NoticeKind, NoticeSource, NoticeTone, OwnChangeDelivery,
-    UnverifiedSender,
+    PeerPresence, UnverifiedSender,
     chat_list_snapshot::{
         ChatListSnapshot, SnapshotConversation, SnapshotCursor, SnapshotRow, truncate_preview,
     },
@@ -3939,6 +3939,45 @@ impl NetworkModel {
             .iter()
             .filter_map(|buffer_id| self.buffers.get(buffer_id)?.direct_nick().cloned())
             .collect()
+    }
+
+    /// Every DM peer: the shown ones in sidebar order, then closed DMs, latest activity first.
+    pub(crate) fn direct_peers(&self) -> Vec<papo::Nick> {
+        let mut closed = self
+            .buffers
+            .iter()
+            .filter(|(buffer_id, _)| !self.buffer_order.contains(buffer_id))
+            .filter_map(|(_, buffer)| {
+                Some((buffer.projection.last_activity_ms, buffer.direct_nick()?))
+            })
+            .collect::<Vec<_>>();
+        closed.sort_by(|(first, _), (second, _)| second.cmp(first));
+        let mut peers = self.shown_direct_peers();
+        peers.extend(closed.into_iter().map(|(_, nick)| nick.clone()));
+        peers
+    }
+
+    /// Joined channels, in sidebar order.
+    pub(crate) fn joined_channels(&self) -> impl Iterator<Item = &BufferProjection> {
+        self.buffer_order
+            .iter()
+            .filter_map(|buffer_id| self.buffers.get(buffer_id))
+            .map(|buffer| &buffer.projection)
+            .filter(|projection| {
+                projection.channel_status == Some(ChannelStatus::Joined)
+                    && projection.available != Some(false)
+            })
+    }
+
+    /// A person's presence by the DM rows' rule, whether or not a DM with them exists.
+    pub(crate) fn person_presence(
+        &self,
+        state: &papo::State,
+        nick: &papo::Nick,
+    ) -> Option<PeerPresence> {
+        let watched = self.direct(nick).is_some_and(|direct| direct.watches())
+            || self.launch_watches.contains_key(nick);
+        self.peer_evidence.presence(state, nick, watched)
     }
 
     /// The user accepts the identity that failed the pin, so it becomes the pin; one that proves

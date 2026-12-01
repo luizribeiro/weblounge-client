@@ -540,6 +540,11 @@ impl Runtime {
                 nick,
                 focus,
             } => self.open_direct(envelope.id, network_id, nick, focus),
+            EngineRequest::SearchOpen {
+                network_id,
+                query,
+                scope,
+            } => open_panel::search(&self.state, envelope.id, network_id, query, scope),
             EngineRequest::TrustDirectIdentity { buffer_id } => {
                 self.trust_direct_identity(envelope.id, buffer_id)
             }
@@ -6802,6 +6807,7 @@ fn spawn_task(future: impl std::future::Future<Output = ()> + Send + 'static) {
 mod away_check;
 mod gap_fill;
 mod notify;
+mod open_panel;
 
 use gap_fill::{catch_up_gap_fill, spawn_gap_fill};
 
@@ -6819,6 +6825,7 @@ mod tests {
     mod history_integrity;
     mod mentions;
     mod notify;
+    mod open_panel;
     mod redaction;
     mod server_buffer;
     mod split_send;

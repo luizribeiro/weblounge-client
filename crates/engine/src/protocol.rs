@@ -1003,6 +1003,16 @@ pub enum ShellKind {
     Web,
 }
 
+/// Which omnibar asks for open-panel rows (design 42).
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenScope {
+    /// The `+` mode: people and channels, with the server lookups that find more.
+    Panel,
+    /// ⌘K when nothing open matches: people, and channels only for a channel-prefixed query.
+    Switcher,
+}
+
 /// One open-panel row, in the engine's rank order.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -1294,6 +1304,15 @@ pub enum EngineRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         filter: Option<String>,
+    },
+    /// Rank the open panel's rows for a query and start the lookups it needs (design 42).
+    SearchOpen {
+        /// Network to search.
+        network_id: NetworkId,
+        /// The typed text, without the omnibar's `+`; echoed in the answer.
+        query: String,
+        /// Which omnibar asks.
+        scope: OpenScope,
     },
     /// Open or focus a direct conversation without sending a message.
     OpenDirect {
