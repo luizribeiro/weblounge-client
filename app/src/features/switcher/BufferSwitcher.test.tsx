@@ -1,11 +1,14 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
 import { expect, it, vi } from "vitest";
+import type { OpenRow } from "../../engine/generated/OpenRow";
 import type {
   BufferProjection,
+  EngineRequestEnvelope,
   NetworkProjection,
 } from "../../engine/protocol";
 import { BufferSwitcher } from "./BufferSwitcher";
+import { createOpenSearch } from "./open-search";
 
 const networks: readonly NetworkProjection[] = [
   { id: 1, label: "Libera", nickname: "me", state: "online" },
@@ -217,3 +220,166 @@ function buffer(
     mentions: 0,
   };
 }
+
+function openHarness() {
+  const sent: EngineRequestEnvelope[] = [];
+  const search = createOpenSearch((envelope) => sent.push(envelope));
+  const answer = (rows: readonly OpenRow[], pending = false) => {
+    const last = sent.at(-1);
+    if (last?.request.type !== "search_open") throw new Error("no search");
+    search.handle({
+      type: "open_results",
+      command_id: last.id,
+      network_id: last.request.network_id,
+      query: last.request.query,
+      rows: [...rows],
+      pending,
+    });
+  };
+  const asked = () =>
+    sent.flatMap(({ request }) =>
+      request.type === "search_open" ? [[request.query, request.scope]] : [],
+    );
+  return { answer, asked, search };
+}
+
+const openRows: readonly OpenRow[] = [
+  { type: "person", nick: "dana", presence: "away", bot: false },
+  { type: "person", nick: "iris", presence: null, bot: true },
+  { type: "channel", name: "#music", topic: "what's playing", users: 15 },
+  { type: "joined", name: "#solid-dev", topic: "signals", buffer_id: 3 },
+  { type: "new_channel", name: "#knitting" },
+];
+
+function renderOpen(
+  harness: ReturnType<typeof openHarness>,
+  initialMode: "buffers" | "open" = "open",
+) {
+  const openRow = vi.fn<(row: OpenRow) => void>();
+  render(() => (
+    <BufferSwitcher
+      actions={[]}
+      buffers={buffers}
+      initialMode={initialMode}
+      networks={networks}
+      onDismiss={() => {}}
+      onOpen={() => {}}
+      onOpenRow={openRow}
+      onRunAction={() => false}
+      openNetworkId={1}
+      openSearch={harness.search}
+      recentActionIds={[]}
+      recentBufferIds={[]}
+    />
+  ));
+  return { input: () => screen.getByRole("combobox"), openRow };
+}
+
+it("opens with a plus typed and asks the engine on every change", () => {
+  const harness = openHarness();
+  const { input } = renderOpen(harness);
+
+  expect(
+    screen.getByRole("combobox", { name: "Search channels and people" }),
+  ).toHaveValue("+");
+  expect(
+    screen.getByRole("dialog", { name: "Open a conversation" }),
+  ).toBeInTheDocument();
+  fireEvent.input(input(), { target: { value: "+c" } });
+  fireEvent.input(input(), { target: { value: "+ca" } });
+  fireEvent.input(input(), { target: { value: "gen" } });
+
+  expect(screen.getByRole("combobox", { name: "Jump to" })).toBeInTheDocument();
+  expect(harness.asked()).toEqual([
+    ["", "panel"],
+    ["c", "panel"],
+    ["ca", "panel"],
+  ]);
+});
+
+it("renders each open row kind in the omnibar grid", () => {
+  const harness = openHarness();
+  renderOpen(harness);
+  harness.answer(openRows);
+  const row = (name: RegExp) => screen.getByRole("option", { name });
+  const slot = (name: RegExp) =>
+    row(name).querySelector("[data-omnibar-slot]")?.textContent;
+
+  expect(row(/^dana/u).querySelector("[data-presence-dot]")).toHaveAttribute(
+    "data-presence",
+    "away",
+  );
+  expect(row(/^iris/u).querySelector("[data-peer-bot]")).not.toBeNull();
+  expect(row(/^#music/u)).toHaveAccessibleName(
+    "#music, what's playing, 15 users",
+  );
+  expect(
+    row(/^#music/u).querySelector("[data-channel-sign]"),
+  ).toHaveTextContent("#");
+  expect(
+    row(/^#music/u).querySelector("[data-omnibar-suffix]"),
+  ).toHaveTextContent("what's playing");
+  expect(slot(/^#music/u)).toBe("15");
+  expect(slot(/^#solid-dev/u)).toBe("");
+  expect(slot(/^dana/u)).toBe("");
+  expect(row(/^#knitting/u).querySelector("[data-omnibar-suffix]")).toBeNull();
+});
+
+it.each(openRows.map((row) => [row.type, row] as const))(
+  "hands the selected %s row to its opener on Enter",
+  (_, chosen) => {
+    const harness = openHarness();
+    const { input, openRow } = renderOpen(harness);
+    harness.answer(openRows);
+
+    for (const row of openRows) {
+      if (row === chosen) break;
+      fireEvent.keyDown(input(), { key: "ArrowDown" });
+    }
+    fireEvent.keyDown(input(), { key: "Enter" });
+
+    expect(openRow).toHaveBeenCalledWith(chosen);
+  },
+);
+
+it("says nothing matches only once no lookup can add a row", () => {
+  const harness = openHarness();
+  const { input } = renderOpen(harness);
+  harness.answer(openRows.slice(0, 1));
+  fireEvent.input(input(), { target: { value: "+zed" } });
+
+  harness.answer([], true);
+  expect(screen.getByRole("option", { name: /^dana/u })).toBeInTheDocument();
+  expect(screen.getByRole("listbox")).not.toHaveTextContent("Nothing");
+
+  harness.answer([]);
+  expect(screen.queryByRole("option")).toBeNull();
+  expect(screen.getByRole("listbox")).toHaveTextContent("Nothing matches");
+});
+
+it("falls through to people and channels when nothing open matches", () => {
+  const harness = openHarness();
+  const { input, openRow } = renderOpen(harness, "buffers");
+
+  fireEvent.input(input(), { target: { value: "general" } });
+  expect(harness.asked()).toEqual([]);
+  fireEvent.input(input(), { target: { value: "carol" } });
+  expect(harness.asked()).toEqual([["carol", "switcher"]]);
+  expect(screen.queryByText("No matching conversations.")).toBeNull();
+
+  const carol: OpenRow = {
+    type: "person",
+    nick: "carol",
+    presence: "online",
+    bot: false,
+  };
+  harness.answer([carol]);
+  fireEvent.keyDown(input(), { key: "Enter" });
+  expect(openRow).toHaveBeenCalledWith(carol);
+
+  fireEvent.input(input(), { target: { value: "gen" } });
+  expect(
+    screen.getByRole("option", { name: /^#general/u }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /^carol/u })).toBeNull();
+});

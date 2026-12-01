@@ -1,10 +1,18 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  Show,
+} from "solid-js";
 import type { ActionEntry, ActionId } from "../../actions/action-registry";
+import type { OpenRow } from "../../engine/generated/OpenRow";
 import type {
   BufferProjection,
   NetworkProjection,
 } from "../../engine/protocol";
-import { t } from "../../strings";
+import { type MessageKey, t } from "../../strings";
 import { Line } from "../../ui/Line";
 import { OmnibarOverlay } from "../../ui/OmnibarOverlay";
 import { BufferPrefix } from "../sidebar/BufferPrefix";
@@ -18,66 +26,142 @@ import {
 } from "./buffer-switcher-model";
 import { ChordHint } from "./ChordHint";
 import {
+  modePrefix,
   modeQuery,
+  type OmnibarMode,
   omnibarMode,
+  openRequest,
   paletteActions,
   paletteSuffix,
+  sameOpenRequest,
 } from "./command-palette-model";
 import { OmnibarRow } from "./OmnibarRow";
+import { OpenRowOption } from "./OpenRowOption";
+import type { OpenSearch } from "./open-search";
 
 interface BufferSwitcherProps {
   readonly buffers: readonly BufferProjection[];
   readonly actions: readonly ActionEntry[];
-  readonly initialMode?: "buffers" | "commands";
+  readonly initialMode?: OmnibarMode;
   readonly networks: readonly NetworkProjection[];
+  /** The network open mode and the Jump to fallthrough search. */
+  readonly openNetworkId?: number | undefined;
+  readonly openSearch?: OpenSearch | undefined;
   readonly recentActionIds: readonly ActionId[];
   readonly recentBufferIds: readonly number[];
   readonly onDismiss: () => void;
   readonly onOpen: (bufferId: number) => void;
+  readonly onOpenRow?: ((row: OpenRow) => void) | undefined;
   readonly onRunAction: (actionId: ActionId) => boolean;
 }
+
+type OmnibarItem =
+  | { readonly kind: "action"; readonly action: ActionEntry }
+  | { readonly kind: "buffer"; readonly entry: SwitcherBuffer }
+  | { readonly kind: "open"; readonly row: OpenRow; readonly index: number };
+
+interface ModeText {
+  readonly close: MessageKey;
+  readonly dialog: MessageKey;
+  readonly empty: MessageKey;
+  readonly input: MessageKey;
+  readonly placeholder: MessageKey;
+  readonly results: MessageKey;
+}
+
+const modeText: Readonly<Record<OmnibarMode, ModeText>> = {
+  buffers: {
+    close: "switcher.close",
+    dialog: "switcher.dialog",
+    empty: "switcher.empty",
+    input: "switcher.input",
+    placeholder: "switcher.placeholder",
+    results: "switcher.results",
+  },
+  commands: {
+    close: "palette.close",
+    dialog: "palette.dialog",
+    empty: "palette.empty",
+    input: "palette.input",
+    placeholder: "palette.placeholder",
+    results: "palette.results",
+  },
+  open: {
+    close: "open.close",
+    dialog: "open.dialog",
+    empty: "open.empty",
+    input: "open.input",
+    placeholder: "switcher.placeholder",
+    results: "open.results",
+  },
+};
 
 const listboxId = "omnibar-results";
 
 export function BufferSwitcher(props: BufferSwitcherProps) {
   const [query, setQuery] = createSignal(
-    props.initialMode === "commands" ? ">" : "",
+    modePrefix(props.initialMode ?? "buffers"),
   );
   const [selected, setSelected] = createSignal(0);
   const mode = createMemo(() => omnibarMode(query()));
+  const text = (key: keyof ModeText) => t(modeText[mode()][key]);
   const bufferResults = createMemo(() =>
-    switcherBuffers(
-      props.buffers,
-      props.networks,
-      props.recentBufferIds,
-      query(),
-    ),
+    mode() === "buffers"
+      ? switcherBuffers(
+          props.buffers,
+          props.networks,
+          props.recentBufferIds,
+          query(),
+        )
+      : [],
   );
   const actionResults = createMemo(() =>
-    paletteActions(props.actions, props.recentActionIds, modeQuery(query())),
+    mode() === "commands"
+      ? paletteActions(props.actions, props.recentActionIds, modeQuery(query()))
+      : [],
   );
-  const resultCount = () =>
-    mode() === "commands" ? actionResults().length : bufferResults().length;
+  const request = createMemo(
+    () => openRequest(query(), bufferResults().length),
+    undefined,
+    { equals: sameOpenRequest },
+  );
+  const asking = () =>
+    request() !== undefined &&
+    props.openSearch !== undefined &&
+    props.openNetworkId !== undefined;
+  const openResults = () =>
+    asking() ? props.openSearch?.results() : undefined;
+  const items = createMemo<readonly OmnibarItem[]>(() => [
+    ...actionResults().map((action) => ({ kind: "action" as const, action })),
+    ...bufferResults().map((entry) => ({ kind: "buffer" as const, entry })),
+    ...(openResults()?.rows ?? []).map((row, index) => ({
+      kind: "open" as const,
+      row,
+      index,
+    })),
+  ]);
+  const emptyShown = () =>
+    items().length === 0 &&
+    (!asking() ||
+      (openResults() !== undefined && openResults()?.pending === false));
   let restoreInvoker = true;
-  const optionId = (bufferId: number) => `buffer-switcher-option-${bufferId}`;
-  const actionOptionId = (action: ActionEntry) =>
-    `command-palette-option-${action.id.replaceAll(".", "-")}`;
-  const activeBuffer = () => bufferResults()[selected()];
-  const activeAction = () => actionResults()[selected()];
+  const activeItem = () => items()[selected()];
   const activeDescendant = () => {
-    const action = activeAction();
-    const buffer = activeBuffer();
-    return mode() === "commands"
-      ? action === undefined
-        ? undefined
-        : actionOptionId(action)
-      : buffer === undefined
-        ? undefined
-        : optionId(buffer.buffer.id);
+    const item = activeItem();
+    return item === undefined ? undefined : itemId(item);
   };
+  const isActive = (id: string) => activeDescendant() === id;
 
   createEffect(() => {
-    const count = resultCount();
+    const current = request();
+    const networkId = props.openNetworkId;
+    if (current === undefined || networkId === undefined)
+      props.openSearch?.close();
+    else props.openSearch?.search(networkId, current.query, current.scope);
+  });
+  onCleanup(() => props.openSearch?.close());
+  createEffect(() => {
+    const count = items().length;
     if (count === 0) setSelected(0);
     else if (selected() >= count) setSelected(count - 1);
   });
@@ -89,15 +173,24 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
     );
   });
 
-  const open = (item: SwitcherBuffer | undefined) => {
-    if (item === undefined) return;
+  const open = (entry: SwitcherBuffer) => {
     restoreInvoker = false;
-    props.onOpen(item.buffer.id);
+    props.onOpen(entry.buffer.id);
   };
-  const run = (item: ActionEntry | undefined) => {
-    if (item === undefined || !props.onRunAction(item.id)) return;
+  const run = (action: ActionEntry) => {
+    if (!props.onRunAction(action.id)) return;
     restoreInvoker = false;
     props.onDismiss();
+  };
+  const openRow = (row: OpenRow) => {
+    restoreInvoker = false;
+    props.onOpenRow?.(row);
+  };
+  const activate = (item: OmnibarItem | undefined) => {
+    if (item === undefined) return;
+    if (item.kind === "action") run(item.action);
+    else if (item.kind === "buffer") open(item.entry);
+    else openRow(item.row);
   };
   const keydown = (event: KeyboardEvent) => {
     const intent = switcherKeyIntent(event);
@@ -105,13 +198,12 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
     event.preventDefault();
     event.stopPropagation();
     if (intent === "dismiss") props.onDismiss();
-    else if (intent === "open")
-      mode() === "commands" ? run(activeAction()) : open(activeBuffer());
+    else if (intent === "open") activate(activeItem());
     else
       setSelected((current) =>
         moveSwitcherSelection(
           current,
-          resultCount(),
+          items().length,
           intent === "next" ? 1 : -1,
         ),
       );
@@ -121,14 +213,10 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
   return (
     <OmnibarOverlay
       activeDescendant={activeDescendant()}
-      closeLabel={
-        mode() === "commands" ? t("palette.close") : t("switcher.close")
-      }
+      closeLabel={text("close")}
       escapeHint={t("switcher.escape")}
-      inputLabel={
-        mode() === "commands" ? t("palette.input") : t("switcher.input")
-      }
-      label={mode() === "commands" ? t("palette.dialog") : t("switcher.dialog")}
+      inputLabel={text("input")}
+      label={text("dialog")}
       listboxId={listboxId}
       onDismiss={props.onDismiss}
       onInput={(value) => {
@@ -136,63 +224,57 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
         setSelected(0);
       }}
       onKeyDown={keydown}
-      placeholder={
-        mode() === "commands"
-          ? t("palette.placeholder")
-          : t("switcher.placeholder")
-      }
+      placeholder={text("placeholder")}
       query={query()}
       shouldRestoreFocus={() => restoreInvoker}
     >
       <div
-        aria-label={
-          mode() === "commands" ? t("palette.results") : t("switcher.results")
-        }
+        aria-label={text("results")}
         class={styles.results}
         id={listboxId}
         role="listbox"
       >
-        <Show when={mode() === "buffers"}>
-          <For each={bufferResults()}>
-            {(item, index) => {
-              const badge = () => unreadBadge(item.buffer);
-              return (
-                <OmnibarRow
-                  aria-label={optionLabel(item, badge()?.label)}
-                  aria-selected={index() === selected()}
-                  data-buffer-id={item.buffer.id}
-                  id={optionId(item.buffer.id)}
-                  emphasized={item.buffer.unread > 0}
-                  label={displayTitle(item.buffer)}
-                  leading={<BufferPrefix buffer={item.buffer} />}
-                  onClick={() => open(item)}
-                  trailing={
-                    <Show when={badge()} keyed>
-                      {(current) => (
-                        <Line
-                          aria-label={current.label}
-                          class={`${styles.badge} ${
-                            current.kind === "mention" ? styles.mention : ""
-                          }`}
-                        >
-                          {current.count}
-                        </Line>
-                      )}
-                    </Show>
-                  }
-                  suffix={item.network}
-                />
-              );
-            }}
-          </For>
-        </Show>
-        <Show when={mode() === "commands"}>
-          <For each={actionResults()}>
-            {(action, index) => (
+        <For each={bufferResults()}>
+          {(entry) => {
+            const badge = () => unreadBadge(entry.buffer);
+            const id = bufferOptionId(entry.buffer.id);
+            return (
+              <OmnibarRow
+                aria-label={optionLabel(entry, badge()?.label)}
+                aria-selected={isActive(id)}
+                data-buffer-id={entry.buffer.id}
+                id={id}
+                emphasized={entry.buffer.unread > 0}
+                label={displayTitle(entry.buffer)}
+                leading={<BufferPrefix buffer={entry.buffer} />}
+                onClick={() => open(entry)}
+                trailing={
+                  <Show when={badge()} keyed>
+                    {(current) => (
+                      <Line
+                        aria-label={current.label}
+                        class={`${styles.badge} ${
+                          current.kind === "mention" ? styles.mention : ""
+                        }`}
+                      >
+                        {current.count}
+                      </Line>
+                    )}
+                  </Show>
+                }
+                suffix={entry.network}
+              />
+            );
+          }}
+        </For>
+        <For each={actionResults()}>
+          {(action) => {
+            const id = actionOptionId(action);
+            return (
               <OmnibarRow
                 aria-keyshortcuts={action.shortcut?.ariaKeyShortcuts}
-                aria-selected={index() === selected()}
-                id={actionOptionId(action)}
+                aria-selected={isActive(id)}
+                id={id}
                 label={action.title}
                 leading=">"
                 onClick={() => run(action)}
@@ -204,17 +286,43 @@ export function BufferSwitcher(props: BufferSwitcherProps) {
                 suffix={paletteSuffix(action)}
                 title={action.shortcut?.labels.join(" / ")}
               />
-            )}
-          </For>
-        </Show>
-        <Show when={resultCount() === 0}>
-          <p class={styles.empty}>
-            {mode() === "commands" ? t("palette.empty") : t("switcher.empty")}
-          </p>
+            );
+          }}
+        </For>
+        <For each={openResults()?.rows ?? []}>
+          {(row, index) => (
+            <OpenRowOption
+              id={openOptionId(index())}
+              onClick={() => openRow(row)}
+              row={row}
+              selected={isActive(openOptionId(index()))}
+            />
+          )}
+        </For>
+        <Show when={emptyShown()}>
+          <p class={styles.empty}>{text("empty")}</p>
         </Show>
       </div>
     </OmnibarOverlay>
   );
+}
+
+function itemId(item: OmnibarItem): string {
+  if (item.kind === "action") return actionOptionId(item.action);
+  if (item.kind === "buffer") return bufferOptionId(item.entry.buffer.id);
+  return openOptionId(item.index);
+}
+
+function bufferOptionId(bufferId: number): string {
+  return `buffer-switcher-option-${bufferId}`;
+}
+
+function actionOptionId(action: ActionEntry): string {
+  return `command-palette-option-${action.id.replaceAll(".", "-")}`;
+}
+
+function openOptionId(index: number): string {
+  return `open-option-${index}`;
 }
 
 function displayTitle(buffer: BufferProjection): string {
