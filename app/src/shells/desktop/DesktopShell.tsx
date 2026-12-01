@@ -55,6 +55,7 @@ import {
 import {
   closesDirect,
   focusAfterClose,
+  leaveEntry,
 } from "../../features/sidebar/sidebar-close";
 import {
   conversationRowIds,
@@ -87,6 +88,7 @@ import { translate } from "../../strings";
 import { returnFocus } from "../../ui/focus-return";
 import { OverlayDrawer } from "../../ui/OverlayDrawer";
 import type { SendText } from "../send-text";
+import { createCloseCurrent } from "./create-close-current";
 import { DesktopPane } from "./DesktopPane";
 import styles from "./DesktopShell.module.css";
 import { focusComposerIn } from "./focus-composer";
@@ -341,6 +343,31 @@ export function DesktopShell(props: DesktopShellProps) {
     });
     return true;
   };
+  const closeCurrent = createCloseCurrent({
+    state: () => {
+      const buffer = activeBuffer();
+      return {
+        settingsOpen: settingsOpen(),
+        switcherOpen: omnibarMode() !== null,
+        otherModalOpen: modalDialogOpen(),
+        buffer,
+        leave:
+          buffer &&
+          leaveEntry(
+            registry,
+            targetContext(context(), buffer, props.networks),
+          ),
+      };
+    },
+    closeSettings,
+    closeSwitcher: () => setOmnibarMode(null),
+    closeDirect: (buffer) => closeDirect(buffer),
+    leave: (buffer) => props.onSend(buffer.id, "/part"),
+    rowAfter: (bufferId) =>
+      focusAfterClose(sidebarRowIds(props.networks, props.buffers), bufferId),
+    showBuffer,
+    focusComposer,
+  });
   const moveBuffer = (offset: -1 | 1) => {
     const ids = sidebarRowIds(props.networks, props.buffers);
     const current = layout().root.bufferId;
@@ -361,6 +388,7 @@ export function DesktopShell(props: DesktopShellProps) {
           () => showBuffer(jumpTargets()[slot - 1]),
         ]),
       ),
+      "buffer.close": closeCurrent.run,
       "buffer.next": () => moveBuffer(1),
       "buffer.open": () => setOmnibarMode("open"),
       "buffer.open-direct": (command) => {
@@ -664,6 +692,7 @@ export function DesktopShell(props: DesktopShellProps) {
           />
         )}
       </Show>
+      {closeCurrent.confirmation()}
       {drawer() === "sidebar" && !sidebarInline() && (
         <OverlayDrawer
           closeLabel="Close channel list"
