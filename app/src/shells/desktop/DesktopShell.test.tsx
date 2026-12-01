@@ -2,12 +2,15 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { switchesOn } from "../../engine/app-settings-fixture";
+import type { OpenRow } from "../../engine/generated/OpenRow";
 import type {
   BufferProjection,
+  EngineRequestEnvelope,
   MessageProjection,
 } from "../../engine/protocol";
 import { createReplyDrafts } from "../../features/composer/reply-drafts";
 import type { MemberWindow } from "../../features/members/MemberPanel";
+import { createOpenSearch } from "../../features/switcher/open-search";
 import { installPlatformEnvironment } from "../../platform/environment";
 import { DesktopShell } from "./DesktopShell";
 
@@ -1046,3 +1049,83 @@ it("replies from a row's toolbar and sends the reply threaded under it", async (
   );
   expect(row.closest("li")).not.toHaveAttribute("data-reply-target");
 });
+
+const openPanelRows: readonly OpenRow[] = [
+  { type: "person", nick: "dana", presence: "online", bot: false },
+  { type: "channel", name: "#music", topic: "what's playing", users: 15 },
+  { type: "joined", name: "#other", topic: null, buffer_id: 3 },
+];
+
+it.each([
+  ["person", 0, "direct"],
+  ["channel", 1, "join"],
+  ["joined", 2, "show"],
+] as const)(
+  "opens the panel from its chord and opens a %s row with Enter",
+  async (_, position, outcome) => {
+    const sent: EngineRequestEnvelope[] = [];
+    const openSearch = createOpenSearch((envelope) => sent.push(envelope));
+    const openDirect = vi.fn();
+    const joinChannel = vi.fn();
+    render(() => (
+      <DesktopShell
+        activeBufferId={channel.id}
+        buffers={[channel, otherChannel]}
+        composerNotice={undefined}
+        completion={undefined}
+        focusRequest={undefined}
+        memberships={new Map()}
+        messages={new Map()}
+        networks={[{ id: 1, label: "Local", nickname: "me", state: "online" }]}
+        onJoinChannel={joinChannel}
+        onLoadHistory={() => {}}
+        onMarkRead={() => {}}
+        onOpenDirect={openDirect}
+        onRequestCompletion={() => {}}
+        onSend={async () => true}
+        openSearch={openSearch}
+      />
+    ));
+    const composer = screen.getByRole("textbox", { name: "Message #room" });
+    await waitFor(() => expect(composer).toHaveFocus());
+
+    fireEvent.keyDown(composer, { ctrlKey: true, shiftKey: true, key: "K" });
+    const field = await screen.findByRole("combobox", {
+      name: "Search channels and people",
+    });
+    expect(field).toHaveValue("+");
+    const search = sent.at(-1);
+    expect(search?.request).toEqual({
+      type: "search_open",
+      network_id: 1,
+      query: "",
+      scope: "panel",
+    });
+    openSearch.handle({
+      type: "open_results",
+      command_id: search?.id ?? "",
+      network_id: 1,
+      query: "",
+      rows: [...openPanelRows],
+      pending: false,
+    });
+    for (let step = 0; step < position; step += 1)
+      fireEvent.keyDown(field, { key: "ArrowDown" });
+    fireEvent.keyDown(field, { key: "Enter" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(openDirect.mock.calls).toEqual(
+      outcome === "direct" ? [[1, "dana"]] : [],
+    );
+    expect(joinChannel.mock.calls).toEqual(
+      outcome === "join" ? [[1, "#music"]] : [],
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", {
+          name: outcome === "show" ? "Message #other" : "Message #room",
+        }),
+      ).toHaveFocus(),
+    );
+  },
+);

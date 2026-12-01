@@ -1962,3 +1962,44 @@ class RejectingClosedEngineClient extends FakeEngineClient {
     this.#closed = true;
   }
 }
+
+it("shows a refused open-panel join like a refused /join", async () => {
+  const client = new FakeEngineClient(
+    "engine.join_banned",
+    undefined,
+    "join_channel",
+  );
+  render(() => <App engineClient={client} />);
+  client.emit({
+    type: "buffer_added",
+    buffer: bufferProjection(2, "channel", "#home"),
+  });
+  const composer = await screen.findByRole("textbox", {
+    name: "Message #home",
+  });
+  fireEvent.keyDown(composer, { ctrlKey: true, shiftKey: true, key: "K" });
+  const field = await screen.findByRole("combobox", {
+    name: "Search channels and people",
+  });
+  const search = client.requests.find(
+    ({ request }) => request.type === "search_open",
+  );
+  client.emit({
+    type: "open_results",
+    command_id: search?.id ?? "",
+    network_id: 1,
+    query: "",
+    rows: [{ type: "channel", name: "#music", topic: null, users: 15 }],
+    pending: false,
+  });
+  fireEvent.keyDown(field, { key: "Enter" });
+
+  expect(
+    await screen.findByText("Couldn't join #music: you're banned."),
+  ).toBeVisible();
+  expect(client.requests.at(-1)?.request).toEqual({
+    type: "join_channel",
+    network_id: 1,
+    channel: "#music",
+  });
+});

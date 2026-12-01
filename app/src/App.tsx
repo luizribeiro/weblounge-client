@@ -65,6 +65,7 @@ import {
   pushSwitchStatus,
 } from "./features/settings/push-settings";
 import type { AccountControls } from "./features/settings/settings-page-props";
+import { createOpenSearch } from "./features/switcher/open-search";
 import { createTabIndicator } from "./features/unread/createTabIndicator";
 import { CanvasImageCodec } from "./features/uploads/image-codec";
 import { networkUploads } from "./features/uploads/network-uploads";
@@ -338,6 +339,9 @@ export function App(props: AppProps) {
     setCompletion,
     completionDelay,
   );
+  const openSearch = createOpenSearch((envelope) => {
+    void client?.send(envelope).catch(() => undefined);
+  });
   let restartingHostedAuthorization = false;
   let hostedRefreshNetworkId: number | undefined;
   let preparedHostedNetwork: NetworkProjection | undefined;
@@ -533,6 +537,21 @@ export function App(props: AppProps) {
       },
     ),
   );
+  const showCommandFailure = (error: unknown, input: string) =>
+    setComposerNotice(
+      error instanceof EngineCommandError
+        ? translate(error.messageKey, { input, ...error.values })
+        : t("engine.command_failed"),
+    );
+  const joinChannel = (networkId: number, channel: string) => {
+    setComposerNotice(undefined);
+    void client
+      ?.send({
+        id: crypto.randomUUID(),
+        request: { type: "join_channel", network_id: networkId, channel },
+      })
+      .catch((error: unknown) => showCommandFailure(error, `/join ${channel}`));
+  };
   const openDirect = (networkId: number, nick: string, focus: boolean) => {
     void client?.send({
       id: crypto.randomUUID(),
@@ -819,6 +838,7 @@ export function App(props: AppProps) {
       if (message.type === "command_help_requested") {
         setComposerNotice(commandHelp(commandSpecs() ?? [], message.command));
       }
+      openSearch.handle(message);
       if (message.type === "completion_result")
         completionAnswers.answer(message);
       if (
@@ -1833,14 +1853,7 @@ export function App(props: AppProps) {
               })
               .then(() => true)
               .catch((error: unknown) => {
-                setComposerNotice(
-                  error instanceof EngineCommandError
-                    ? translate(error.messageKey, {
-                        input: text,
-                        ...error.values,
-                      })
-                    : t("engine.command_failed"),
-                );
+                showCommandFailure(error, text);
                 return false;
               });
           }}
@@ -1884,6 +1897,8 @@ export function App(props: AppProps) {
               },
             });
           }}
+          openSearch={openSearch}
+          onJoinChannel={joinChannel}
           onOpenDirect={(networkId, nick) => {
             noticeActions.run("buffer.open-direct", {
               bufferCount: buffers().length,

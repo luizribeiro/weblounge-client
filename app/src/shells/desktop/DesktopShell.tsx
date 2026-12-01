@@ -20,6 +20,7 @@ import {
   targetContext,
 } from "../../actions/conversation-context";
 import { listenForShellActions } from "../../actions/shell-actions";
+import type { OpenRow } from "../../engine/generated/OpenRow";
 import type { SettingChange } from "../../engine/generated/SettingChange";
 import type { Settings } from "../../engine/generated/Settings";
 import type {
@@ -62,6 +63,9 @@ import {
 } from "../../features/sidebar/sidebar-order";
 import { sidebarWidthToken } from "../../features/sidebar/sidebar-width";
 import { BufferSwitcher } from "../../features/switcher/BufferSwitcher";
+import type { OmnibarMode } from "../../features/switcher/command-palette-model";
+import { openRowIntent } from "../../features/switcher/open-row";
+import type { OpenSearch } from "../../features/switcher/open-search";
 import {
   createReadDwell,
   newestCommittedMessageId,
@@ -153,6 +157,10 @@ export interface DesktopShellProps extends NotificationPromptControls {
   readonly onOpenDirect?:
     | ((networkId: number, nick: string) => void)
     | undefined;
+  readonly onJoinChannel?:
+    | ((networkId: number, channel: string) => void)
+    | undefined;
+  readonly openSearch?: OpenSearch | undefined;
   readonly onReopenDirect?:
     | ((networkId: number, nick: string, focus: boolean) => void)
     | undefined;
@@ -181,9 +189,7 @@ export function DesktopShell(props: DesktopShellProps) {
   const [memberVisibility, setMemberVisibility] = createSignal(
     readMemberVisibility(),
   );
-  const [omnibarMode, setOmnibarMode] = createSignal<
-    "buffers" | "commands" | null
-  >(null);
+  const [omnibarMode, setOmnibarMode] = createSignal<OmnibarMode | null>(null);
   const [recentActionIds, setRecentActionIds] = createSignal<
     readonly ActionId[]
   >([]);
@@ -356,7 +362,7 @@ export function DesktopShell(props: DesktopShellProps) {
         ]),
       ),
       "buffer.next": () => moveBuffer(1),
-      "buffer.open": () => {},
+      "buffer.open": () => setOmnibarMode("open"),
       "buffer.open-direct": (command) => {
         if (
           command.targetNetworkId === undefined ||
@@ -437,6 +443,24 @@ export function DesktopShell(props: DesktopShellProps) {
       ...current.filter((recentId) => recentId !== id),
     ]);
     return true;
+  };
+  const openNetworkId = () =>
+    activeBuffer()?.network_id ?? props.networks[0]?.id;
+  const openRow = (row: OpenRow) => {
+    setOmnibarMode(null);
+    const networkId = openNetworkId();
+    if (networkId === undefined) return;
+    const intent = openRowIntent(row);
+    if (intent.kind === "show") showBuffer(intent.bufferId);
+    else if (intent.kind === "join") {
+      props.onJoinChannel?.(networkId, intent.channel);
+      focusComposer();
+    } else
+      registry.run("buffer.open-direct", {
+        ...context(),
+        targetNetworkId: networkId,
+        targetNick: intent.nick,
+      });
   };
   const openDirect = (nick: string) => {
     const buffer = activeBuffer();
@@ -631,7 +655,10 @@ export function DesktopShell(props: DesktopShellProps) {
               setOmnibarMode(null);
               showBuffer(bufferId);
             }}
+            onOpenRow={openRow}
             onRunAction={runPaletteAction}
+            openNetworkId={openNetworkId()}
+            openSearch={props.openSearch}
             recentActionIds={recentActionIds()}
             recentBufferIds={recentBufferIds()}
           />
