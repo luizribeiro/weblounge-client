@@ -1,4 +1,5 @@
 import type { ActionEntry, ActionId } from "../../actions/action-registry";
+import type { OpenScope } from "../../engine/generated/OpenScope";
 import { fuzzyScore } from "./buffer-switcher-model";
 
 export type OmnibarMode = "buffers" | "commands" | "open";
@@ -25,6 +26,31 @@ export function modePrefix(mode: OmnibarMode): string {
 
 export function modeQuery(query: string): string {
   return query.slice(modePrefix(omnibarMode(query)).length).trim();
+}
+
+export interface OpenRequest {
+  readonly query: string;
+  readonly scope: OpenScope;
+}
+
+/** Open mode always asks; Jump to asks only when no open conversation matches what was typed. */
+export function openRequest(
+  query: string,
+  bufferMatches: number,
+): OpenRequest | undefined {
+  const mode = omnibarMode(query);
+  const text = modeQuery(query);
+  if (mode === "open") return { query: text, scope: "panel" };
+  if (mode === "buffers" && bufferMatches === 0 && text !== "")
+    return { query: text, scope: "switcher" };
+  return undefined;
+}
+
+export function sameOpenRequest(
+  first: OpenRequest | undefined,
+  second: OpenRequest | undefined,
+): boolean {
+  return first?.query === second?.query && first?.scope === second?.scope;
 }
 
 export function paletteActions(

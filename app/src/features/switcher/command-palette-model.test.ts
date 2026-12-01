@@ -3,8 +3,10 @@ import {
   modePrefix,
   modeQuery,
   omnibarMode,
+  openRequest,
   paletteActions,
   paletteSuffix,
+  sameOpenRequest,
 } from "./command-palette-model";
 
 const actions = [
@@ -57,6 +59,34 @@ describe("command palette model", () => {
       expect(omnibarMode(modePrefix(mode))).toBe(mode);
     },
   );
+
+  it("asks for open-panel rows in open mode, even with nothing typed", () => {
+    expect(openRequest("+", 3)).toEqual({ query: "", scope: "panel" });
+    expect(openRequest("+ #rust", 0)).toEqual({
+      query: "#rust",
+      scope: "panel",
+    });
+  });
+
+  it("falls through to switcher rows only when no open conversation matches", () => {
+    expect(openRequest("carol", 0)).toEqual({
+      query: "carol",
+      scope: "switcher",
+    });
+    expect(openRequest("carol", 1)).toBeUndefined();
+    expect(openRequest("  ", 0)).toBeUndefined();
+    expect(openRequest(">carol", 0)).toBeUndefined();
+  });
+
+  it("compares open requests by query and scope", () => {
+    expect(
+      sameOpenRequest(openRequest("+ca", 0), { query: "ca", scope: "panel" }),
+    ).toBe(true);
+    expect(sameOpenRequest(openRequest("+ca", 0), openRequest("ca", 0))).toBe(
+      false,
+    );
+    expect(sameOpenRequest(undefined, undefined)).toBe(true);
+  });
 
   it("filters fuzzy matches and uses action recency to break ties", () => {
     expect(paletteActions(actions, [], "member").map(({ id }) => id)).toEqual([
